@@ -134,14 +134,14 @@ bool decrypt(Bytes& payload) {
 }
 
 // ── what the machine sends ──
-void logTime(uint64_t machineMs) {
-    if (ntp::synced()) store::time(machineMs, ntp::utcMs());
-    else if (beforeSync.size() < 1000) beforeSync.push_back({machineMs, millis()});
+void logTime(const Tick& t) {
+    if (ntp::synced()) store::time(t.machineMs, ntp::utcMs() - (millis() - t.atMs));
+    else if (beforeSync.size() < 1000) beforeSync.push_back(t);
 }
 
 void logEarlierTimes() {
     if (beforeSync.empty() || !ntp::synced()) return;
-    for (const Tick& t : beforeSync) store::time(t.machineMs, ntp::utcMs() - (millis() - t.atMs));
+    for (const Tick& t : beforeSync) logTime(t);
     beforeSync.clear();
 }
 
@@ -153,7 +153,7 @@ as11::SecondAssembler assembler([](const Bytes& block, uint64_t endMs) {
         s.lastBlockEndMs = endMs;
     });
     if (!timeLoggedAt || millis() - timeLoggedAt >= TIME_EVERY_MS) {
-        logTime(endMs);
+        logTime({endMs, lastBlockAt});
         timeLoggedAt = millis() | 1;
     }
 });
@@ -382,12 +382,11 @@ void record() {
             break;
         }
     }
-    assembler.flush();
-    if (timeLoggedAt && st.lastBlockEndMs) logTime(st.lastBlockEndMs);
-    if (client->isConnected()) {
-        streaming = false;
+    if (client->isConnected())
         call(nextId++, "StartStream", "{\"dataIds\":[],\"sampleIntervalMs\":40,\"reportIntervalMs\":200}");
-    }
+    while (!xStreamBufferIsEmpty(rx)) pump(0);
+    assembler.flush();
+    if (lastBlockAt) logTime({st.lastBlockEndMs, lastBlockAt});
     streaming = false;
     store::endSession();
     update([](Status& s) { s.streaming = false; });

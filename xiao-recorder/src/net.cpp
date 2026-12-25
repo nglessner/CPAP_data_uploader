@@ -49,6 +49,7 @@ constexpr uint32_t REJOIN_MS = 30000;
 
 WebServer server(80);
 bool on = false, up = false;
+bool streamed = false;
 uint32_t streamedAt = 0, triedAt = 0;
 
 bool allowed() {
@@ -102,6 +103,8 @@ void handleStatus() {
 
 void handleFiles() {
     if (!allowed()) return;
+    store::Reader reader;
+    if (!reader.ok()) return server.send(503, "text/plain", "card not ready\n");
     DIR* dir = opendir(store::DIR);
     if (!dir) return server.send(503, "text/plain", "card not readable\n");
     JsonDocument d;
@@ -120,6 +123,9 @@ void handleFile() {
     if (!allowed()) return;
     String name = server.arg("name");
     if (name.isEmpty() || name.indexOf('/') >= 0) return server.send(400, "text/plain", "bad name\n");
+    if (machine::status().therapy) return server.send(503, "text/plain", "therapy is running\n");
+    store::Reader reader;
+    if (!reader.ok()) return server.send(503, "text/plain", "card not ready\n");
     FILE* f = fopen((String(store::DIR) + "/" + name).c_str(), "rb");
     if (!f) return server.send(404, "text/plain", "no such file\n");
     fseek(f, 0, SEEK_END);
@@ -132,8 +138,8 @@ void handleFile() {
     WiFiClient client = server.client();
     for (long left = size - from; left > 0;) {
         size_t n = fread(buf, 1, min(left, (long)sizeof buf), f);
-        // A short reply tells the reader it failed; it asks again.
-        if (!n || client.write(buf, n) != n) break;
+        // A short reply is fine: the reader asks for the rest another time.
+        if (!n || client.write(buf, n) != n || machine::status().therapy) break;
         left -= n;
         esp_task_wdt_reset();
     }
@@ -171,9 +177,13 @@ void begin() {
 }
 
 void loop() {
-    if (machine::status().streaming) streamedAt = millis() | 1;
-    bool booting = millis() < BOOT_MS && !ntp::synced();
-    bool want = booting || !streamedAt || millis() - streamedAt > AFTER_MS;
+    uint32_t now = millis();
+    if (machine::status().streaming) {
+        streamed = true;
+        streamedAt = now;
+    }
+    bool booting = now < BOOT_MS && !ntp::synced();
+    bool want = booting || !streamed || now - streamedAt > AFTER_MS;
     if (want && !on) {
         WiFi.mode(WIFI_STA);
         WiFi.setSleep(true);   // required while Bluetooth is running

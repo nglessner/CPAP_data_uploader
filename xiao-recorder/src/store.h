@@ -27,6 +27,14 @@ struct Status {
 
 constexpr const char* DIR = "/sd/as11";
 
+// Keeps the card from being remounted while its files are being read.
+class Reader {
+  public:
+    Reader();
+    ~Reader();
+    bool ok() const;
+};
+
 void begin();
 void block(const as11::Bytes& cds1);
 void event(const std::string& json);

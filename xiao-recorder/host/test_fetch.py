@@ -82,7 +82,8 @@ class FetchTest(unittest.TestCase):
 
     def test_waits_for_a_clock_reading(self):
         files = {"a-0000.log": record(block(T0))}
-        self.run_with(files)
+        fetch.download(Card(files), self.root / "raw")
+        self.assertFalse(fetch.convert(self.root))
         self.assertEqual(self.minutes(), [])
         self.run_with(files | {"a-0001.log": clock(T0 + 1000, 5000)})
         self.assertEqual(self.minutes()[0].stat().st_mtime * 1000, T0 + 6000)

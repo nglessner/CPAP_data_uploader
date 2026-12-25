@@ -25,6 +25,7 @@ struct Record {
 };
 
 QueueHandle_t queue;
+SemaphoreHandle_t readers;
 volatile bool cardOk = false;
 volatile uint32_t files = 0, records = 0, dropped = 0, errors = 0, pending = 0;
 volatile uint64_t freeBytes = 0;
@@ -55,8 +56,11 @@ void push(const char* tag, const void* body, size_t len) {
 }
 
 bool mount() {
+    while (xSemaphoreTake(readers, pdMS_TO_TICKS(1000)) != pdTRUE) esp_task_wdt_reset();
     SD.end();
-    if (!SD.begin(PIN_CS, SPI, 20000000, "/sd", 5, false)) return false;
+    bool ok = SD.begin(PIN_CS, SPI, 20000000, "/sd", 5, false);
+    xSemaphoreGive(readers);
+    if (!ok) return false;
     if (mkdir(DIR, 0777) && errno != EEXIST) return false;
     freeBytes = SD.totalBytes() - SD.usedBytes();
     return true;
@@ -150,12 +154,17 @@ void writer(void*) {
 
 void begin() {
     bootId = esp_random();
+    readers = xSemaphoreCreateMutex();
     SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS);
     static StaticQueue_t control;
     queue = xQueueCreateStatic(QUEUE_DEPTH, sizeof(Record*),
                                (uint8_t*)ps_malloc(QUEUE_DEPTH * sizeof(Record*)), &control);
     xTaskCreatePinnedToCore(writer, "store", 6144, nullptr, 3, nullptr, 1);
 }
+
+Reader::Reader() { xSemaphoreTake(readers, portMAX_DELAY); }
+Reader::~Reader() { xSemaphoreGive(readers); }
+bool Reader::ok() const { return cardOk; }
 
 void block(const as11::Bytes& cds1) { push(nullptr, cds1.data(), cds1.size()); }
 

@@ -107,7 +107,8 @@ def load_clock(path):
 
 
 def convert(root):
-    """Fold raw files that have grown into the spool."""
+    """Fold raw files that have grown into the spool. Returns False if they
+    have to wait for a clock reading."""
     raw, spool = root / "raw", root / "spool"
     (spool / "blocks").mkdir(parents=True, exist_ok=True)
     state_path = root / "converted.json"
@@ -115,7 +116,7 @@ def convert(root):
     changed = {p.name: p.stat().st_size for p in sorted(raw.glob("*.log"))}
     changed = {n: size for n, size in changed.items() if state.get(n) != size}
     if not changed:
-        return
+        return True
     minutes, events, clock_new = {}, [], {}
     for name in changed:
         for body in bodies((raw / name).read_bytes()):
@@ -131,6 +132,12 @@ def convert(root):
                 clock_new[machine] = utc
                 minutes.setdefault(machine // MINUTE_MS, {})
 
+    events_path = spool / "events.jsonl"
+    known = events_path.read_text().splitlines() if events_path.exists() else []
+    fresh = [e for e in dict.fromkeys(events) if e not in set(known)]
+    if fresh:
+        write(events_path, "".join(e + "\n" for e in known + fresh).encode())
+
     clock_path = root / "clock.csv"
     clock = load_clock(clock_path)
     if clock_new.items() - clock.items():
@@ -139,7 +146,7 @@ def convert(root):
     if minutes and not clock:
         # Without one NTP reading the true time is unknown. Try again next run.
         print("no clock reading yet; recordings are kept in raw/", file=sys.stderr)
-        return
+        return False
 
     samples = sorted(clock)
     for minute, blocks in sorted(minutes.items()):
@@ -156,12 +163,8 @@ def convert(root):
             write(path, data)
         os.utime(path, ns=(true_ns, true_ns))
 
-    events_path = spool / "events.jsonl"
-    known = events_path.read_text().splitlines() if events_path.exists() else []
-    fresh = [e for e in dict.fromkeys(events) if e not in set(known)]
-    if fresh:
-        write(events_path, "".join(e + "\n" for e in known + fresh).encode())
     write(state_path, json.dumps(state | changed).encode())
+    return True
 
 
 def main():
@@ -182,7 +185,8 @@ def main():
     except (OSError, http.client.HTTPException) as e:
         print(f"recorder not reachable ({e}); normal during therapy", file=sys.stderr)
         status = UNREACHABLE
-    convert(args.dir)
+    if not convert(args.dir):
+        status = 1
     sys.exit(status)
 
 
