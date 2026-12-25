@@ -137,7 +137,8 @@ void writer(void*) {
             untilOk((fd >= 0 || openFile()) && put(r));
         }
         bool end = got && !r;
-        if (end || millis() - syncedAt > SYNC_MS || unsynced.size() >= 60) untilOk(sync());
+        // With nothing written there is nothing to learn about the card.
+        if (!unsynced.empty() && (end || millis() - syncedAt > SYNC_MS || unsynced.size() >= 60)) untilOk(sync());
         if (end) {
             closeFile();
             freeBytes = SD.totalBytes() - SD.usedBytes();
