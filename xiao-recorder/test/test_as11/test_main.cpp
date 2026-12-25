@@ -41,9 +41,11 @@ static const char* const BLOCKS[] = {
 void test_reports_become_the_reference_blocks() {
     std::vector<std::string> got;
     std::vector<uint64_t> ends;
-    as11::SecondAssembler assembler([&](const Bytes& b, uint64_t end) {
+    std::vector<bool> full;
+    as11::SecondAssembler assembler([&](const Bytes& b, uint64_t end, bool isFull) {
         got.push_back(hex(b));
         ends.push_back(end);
+        full.push_back(isFull);
     });
     assembler.setSerial("123");
     for (const char* text : REPORTS) {
@@ -54,6 +56,7 @@ void test_reports_become_the_reference_blocks() {
     assembler.flush();
     TEST_ASSERT_EQUAL(sizeof BLOCKS / sizeof *BLOCKS, got.size());
     for (size_t i = 0; i < got.size(); i++) TEST_ASSERT_EQUAL_STRING(BLOCKS[i], got[i].c_str());
+    TEST_ASSERT_TRUE((full == std::vector<bool>{true, false, false}));
     TEST_ASSERT_TRUE(ends[0] == as11::isoToMs("2026-12-25T04:00:01.000Z"));
 }
 

@@ -20,8 +20,10 @@ int16_t quantise(int channel, JsonVariantConst value);
 
 class SecondAssembler {
   public:
-    // Called with the encoded block and the machine time at which it ends.
-    using Sink = std::function<void(const Bytes& block, uint64_t endMs)>;
+    // Called with the encoded block and the machine time at which it ends. A
+    // full block ends with the report being handled; any other ended with an
+    // earlier one.
+    using Sink = std::function<void(const Bytes& block, uint64_t endMs, bool full)>;
 
     explicit SecondAssembler(Sink sink) : sink_(std::move(sink)) { reset(); }
     void setSerial(const std::string& serial) { serial_ = serial; }

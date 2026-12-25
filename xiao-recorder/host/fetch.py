@@ -42,6 +42,8 @@ class Recorder:
             try:
                 return reply.read()
             except http.client.IncompleteRead as cut:
+                if path != "/file":
+                    raise
                 return cut.partial     # the next run continues from here
 
 

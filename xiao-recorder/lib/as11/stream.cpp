@@ -94,7 +94,7 @@ void SecondAssembler::flush() {
         putChannel(b, MASK_PRESSURE, 0, press_, count_);
         for (int id = 3; id < CHANNELS; id++)
             if (hasSlow_[id]) putChannel(b, id, 1, &slow_[id], 1);
-        sink_(b, startMs_ + count_ * intervalMs_);
+        sink_(b, startMs_ + count_ * intervalMs_, count_ == FAST);
     }
     reset();
 }
