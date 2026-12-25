@@ -9,7 +9,8 @@ Each minute file's mtime is the true (NTP) time of its last block, so the
 difference between the two is the error of the machine's clock.
 
 The recorder turns Wi-Fi off during therapy, so not reaching it is normal; that
-exits with status 75. Nothing is ever deleted from the card.
+exits with status 75. Nothing is ever deleted from the card; a nearly full one
+exits with status 1.
 """
 import argparse
 import bisect
@@ -27,6 +28,7 @@ import zlib
 MINUTE_MS = 60_000
 MAX_RECORD = 65536
 UNREACHABLE = 75
+LOW_SPACE = 60_000_000      # about ten nights
 
 
 class Recorder:
@@ -180,6 +182,10 @@ def main():
         if not download(recorder, args.dir / "raw"):
             print("a download was cut short; the next run continues it", file=sys.stderr)
             status = UNREACHABLE
+        free = json.loads(recorder.get("/status"))["card"]["free_bytes"]
+        if free < LOW_SPACE:
+            print(f"the card is nearly full ({free // 1_000_000} MB left)", file=sys.stderr)
+            status = 1
     except urllib.error.HTTPError as e:
         sys.exit(f"The recorder answered {e.code} {e.reason}")
     except (OSError, http.client.HTTPException) as e:

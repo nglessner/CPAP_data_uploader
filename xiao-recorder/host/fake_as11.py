@@ -205,12 +205,13 @@ class Characteristic(Object):
         super().__init__(bus, f"{ROOT}/service/{name}", "org.bluez.GattCharacteristic1", {
             "UUID": uuid, "Service": dbus.ObjectPath(f"{ROOT}/service"),
             "Flags": dbus.Array(flags, signature="s")})
-        self.on_write = None
+        self.on_write = self.peer = None
         self.mtu = 23
 
     @dbus.service.method("org.bluez.GattCharacteristic1", in_signature="aya{sv}")
     def WriteValue(self, value, options):
         self.mtu = int(options.get("mtu", self.mtu))
+        self.peer = options["device"]
         self.on_write(bytes(value))
 
     @dbus.service.method("org.bluez.GattCharacteristic1")
@@ -242,7 +243,6 @@ def main():
     bus, loop = dbus.SystemBus(), GLib.MainLoop()
     managed = dbus.Interface(bus.get_object("org.bluez", "/"), OM).GetManagedObjects()
     adapter = next(p for p, i in managed.items() if "org.bluez.GattManager1" in i)
-    peer = {}
 
     write = Characteristic(bus, "write", WRITE, ["write"])
     notify = Characteristic(bus, "notify", NOTIFY, ["notify"])
@@ -253,26 +253,21 @@ def main():
             notify.PropertiesChanged(notify.interface, {"Value": dbus.ByteArray(data[at:at + step])}, [])
 
     def disconnect():
-        if peer:
-            dbus.Interface(bus.get_object("org.bluez", peer["path"]), "org.bluez.Device1").Disconnect()
+        dbus.Interface(bus.get_object("org.bluez", write.peer), "org.bluez.Device1").Disconnect()
 
     args.disconnect = disconnect
     machine = Machine(args, send)
     write.on_write = machine.receive
 
-    def changed(interface, props, _invalidated, path):
+    def changed(interface, props, _invalidated):
         if interface != "org.bluez.Device1" or "Connected" not in props:
             return
         print("link", "up" if props["Connected"] else "down", flush=True)
-        if props["Connected"]:
-            peer["path"] = path
-        else:
-            peer.clear()
-            if machine.finished:
-                loop.quit()
+        if not props["Connected"] and machine.finished:
+            loop.quit()
         machine.reset()
 
-    bus.add_signal_receiver(changed, "PropertiesChanged", PROPS, path_keyword="path")
+    bus.add_signal_receiver(changed, "PropertiesChanged", PROPS)
     service = Object(bus, f"{ROOT}/service", "org.bluez.GattService1", {"UUID": SERVICE, "Primary": True})
     app = Application(bus, [service, write, notify])
     advert = Advertisement(bus, f"{ROOT}/advert", "org.bluez.LEAdvertisement1", {

@@ -41,7 +41,9 @@ python3 host/fetch.py DIR --token-file TOKEN_FILE
 This copies whatever is new into `DIR/raw` and builds `DIR/spool`, the layout
 cpap-relay writes. Each minute file's modification time is the true time of its
 last block, because the machine's own clock is often minutes off. Exit status
-75 means the recorder was not reachable, which is normal during therapy.
+75 means the recorder was not reachable, which is normal during therapy. Status 1
+needs attention: for example the card, which holds about 6 MB a night and is never
+erased, is nearly full.
 
 HTTP, all with `Authorization: Bearer <HTTP_TOKEN>`:
 
