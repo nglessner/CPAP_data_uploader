@@ -58,6 +58,7 @@ int nextId;
 int waitingFor = 0;
 JsonDocument reply;
 uint32_t timeLoggedAt = 0;
+uint32_t reportAt = 0;                    // when the last stream report arrived
 struct Tick {
     uint64_t machineMs;
     uint32_t atMs;
@@ -147,7 +148,7 @@ void logEarlierTimes() {
 
 as11::SecondAssembler assembler([](const Bytes& block, uint64_t endMs) {
     store::block(block);
-    lastBlockAt = millis();
+    lastBlockAt = reportAt;               // not now: a flush can come long after
     update([&](Status& s) {
         s.blocks++;
         s.lastBlockEndMs = endMs;
@@ -188,7 +189,9 @@ void onMessage(const Bytes& text) {
     const char* method = doc["method"];
     if (method) {
         if (!strcmp(method, "StreamData")) {
-            if (streaming) assembler.onStreamData(doc["params"]);
+            if (!streaming) return;
+            reportAt = millis();
+            assembler.onStreamData(doc["params"]);
         } else if (!strcmp(method, "EventNotification")) {
             onEvents(doc["params"]);
         }

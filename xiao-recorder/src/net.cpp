@@ -43,7 +43,6 @@ uint64_t utcMs() {
 namespace net {
 namespace {
 
-constexpr uint32_t BOOT_MS = 60000;       // on at boot until NTP answers or this passes
 constexpr uint32_t AFTER_MS = 60000;      // a short break in therapy keeps it off
 constexpr uint32_t REJOIN_MS = 30000;
 
@@ -182,8 +181,7 @@ void loop() {
         streamed = true;
         streamedAt = now;
     }
-    bool booting = now < BOOT_MS && !ntp::synced();
-    bool want = booting || !streamed || now - streamedAt > AFTER_MS;
+    bool want = !streamed || now - streamedAt > AFTER_MS;
     if (want && !on) {
         WiFi.mode(WIFI_STA);
         WiFi.setSleep(true);   // required while Bluetooth is running

@@ -186,7 +186,7 @@ def main():
         print(f"recorder not reachable ({e}); normal during therapy", file=sys.stderr)
         status = UNREACHABLE
     if not convert(args.dir):
-        status = 1
+        status = status or 1
     sys.exit(status)
 
 
