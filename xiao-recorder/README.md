@@ -1,0 +1,66 @@
+# AirSense 11 Bluetooth recorder (XIAO ESP32-S3 Sense)
+
+Records an AirSense 11's live data to a microSD card over Bluetooth, without
+touching the machine's SD slot: flow and mask pressure at 25 Hz, twelve slower
+channels, and the events the machine scores. It only reads. It never changes a
+machine setting.
+
+- It stays connected and starts recording when therapy starts.
+- Wi-Fi is off while it records and comes back a minute after therapy ends.
+- A power cut loses at most the last 10 seconds. If the card fails, up to five
+  hours wait in memory while it keeps retrying the card.
+
+Status: the AirSense 11 accepts one Bluetooth connection at a time, so this
+cannot record alongside another recorder or a phone running myAir.
+
+## Setup
+
+You need a XIAO ESP32-S3 **Sense**, a FAT32 microSD card, PlatformIO, and an
+existing pairing with the machine. This firmware cannot pair by itself. Pair
+with cpap-relay and copy the two values from its `airsense11-pairing.json`.
+
+```bash
+cp include/secrets.h.example include/secrets.h    # then fill it in
+pio run -t upload
+```
+
+If the port does not appear, hold **B** while plugging the board in.
+
+Later updates can go over Wi-Fi, while no therapy is running:
+
+```bash
+AS11_OTA=<HTTP_TOKEN> pio run -e ota -t upload
+```
+
+## Getting recordings
+
+```bash
+python3 host/fetch.py DIR --token-file TOKEN_FILE
+```
+
+This copies whatever is new into `DIR/raw` and builds `DIR/spool`, the layout
+cpap-relay writes. Each minute file's modification time is the true time of its
+last block, because the machine's own clock is often minutes off. Exit status
+75 means the recorder was not reachable, which is normal during therapy.
+
+HTTP, all with `Authorization: Bearer <HTTP_TOKEN>`:
+
+| Request | |
+| --- | --- |
+| `GET /status` | connection, therapy, card and memory state |
+| `GET /files` | file names and sizes on the card |
+| `GET /file?name=&from=` | a file's bytes from an offset |
+| `POST /pause`, `POST /resume` | let go of the machine, or take it again; remembered across restarts |
+
+The record format on the card is described in `src/store.h`.
+
+## Tests
+
+```bash
+pio test -e native                            # framing and block assembly
+python3 -m unittest discover -s host          # fetch.py
+```
+
+`host/fake_as11.py` plays recorded minute files as a pretend AirSense 11 from a
+Linux machine's Bluetooth. `pio run -e fake -t upload` builds the same firmware
+paired with it.

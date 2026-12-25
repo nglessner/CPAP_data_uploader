@@ -22,3 +22,15 @@ jobs:
 
       - name: Run PlatformIO Tests
         run: pio test -e native
+
+      - name: Test the AirSense 11 recorder
+        working-directory: xiao-recorder
+        run: |
+          pio test -e native
+          python -m unittest discover -s host
+
+      - name: Build the AirSense 11 recorder
+        working-directory: xiao-recorder
+        run: |
+          cp include/secrets.h.example include/secrets.h
+          pio run -e xiao
