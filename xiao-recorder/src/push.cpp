@@ -109,16 +109,16 @@ bool list(std::vector<std::string>& names) {
     store::Reader reader;
     DIR* dir = reader.ok() ? opendir(store::DIR) : nullptr;
     if (!dir) return false;
-    while (dirent* e = readdir(dir))
+    while (dirent* e = clear() ? readdir(dir) : nullptr)
         if (ours(e->d_name) && (!done.count(e->d_name) || !strncmp(e->d_name, store::bootName(), 8)))
             names.push_back(e->d_name);
     closedir(dir);
-    return true;
+    return clear();
 }
 
 const char* round() {
     std::vector<std::string> names;
-    if (!list(names)) return "card not ready";
+    if (!list(names)) return clear() ? "card not ready" : "stopped for therapy or Wi-Fi";
     std::sort(names.begin(), names.end());
     esp_http_client_config_t config = {};
     config.url = SLEEP_URL;
