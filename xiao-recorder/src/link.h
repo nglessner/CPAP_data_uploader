@@ -21,6 +21,10 @@ struct Status {
 void begin();
 void pause(bool on);                 // remembered across restarts
 void rest(uint32_t ms);              // let go of the machine this long, but never while recording
+// For Wi-Fi, which hardly works beside the connection: lets go of the machine for
+// at most this long, once it has said that therapy is off. False if it did not.
+bool lend(uint32_t ms);
+void takeBack();
 Status status();
 
 }  // namespace machine

@@ -59,7 +59,8 @@ phone hotspot or your own travel router.
 ## Sending recordings to Sleep
 
 Set `SLEEP_URL` and `SLEEP_TOKEN` in `secrets.h` and the recorder sends its card
-files to a Sleep server by itself, once therapy has been off for 15 minutes. It
+files to a Sleep server by itself, once therapy has been off for 15 minutes. The
+AirSense must be on and connected, because it is what says that therapy is off. It
 asks the server how much of each file it has and continues from there, so an
 upload that is cut short resumes, and nothing is lost where the server is out of
 reach.

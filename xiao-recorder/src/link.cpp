@@ -29,6 +29,7 @@ constexpr uint32_t RETRY_MS = 5000;
 constexpr uint32_t PAIRING_LOST_RETRY_MS = 600000;
 constexpr uint32_t CALL_MS = 10000;
 constexpr uint32_t STALL_MS = 30000;
+constexpr uint32_t LEND_WAIT_MS = 20000;
 constexpr uint32_t POLL_MS = 30000;       // in case the therapy event is missed
 constexpr uint32_t TIME_EVERY_MS = 60000;
 constexpr size_t RX_SIZE = 256 * 1024;
@@ -48,13 +49,15 @@ SemaphoreHandle_t lock;
 Status st = {};
 volatile bool wantPause = false;
 volatile uint32_t restFrom = 0, restMs = 0;
+volatile uint32_t lendMs = 0;             // asked for by lend(), 0 when done
+volatile bool lent = false;
 uint32_t lastBlockAt = 0;
 
 // Everything below belongs to the link task.
 as11::Reassembler frames;
 uint8_t master[32], sessionKey[32];
 bool encrypted = false;
-bool therapy = false, streaming = false;
+bool therapy = false, streaming = false, lending = false;
 int nextId;
 int waitingFor = 0;
 JsonDocument reply;
@@ -416,6 +419,13 @@ uint32_t once() {
             record();
             return 0;   // a fresh session for the next one
         }
+        if (lendMs) {
+            // Therapy may have started without a word of it reaching us yet.
+            if (!readState()) return 0;
+            if (therapy) continue;
+            lending = true;
+            return 0;
+        }
         pump(1000);
         if (!therapy && millis() - polled > POLL_MS) {
             if (!readState()) return 0;
@@ -433,7 +443,7 @@ void task(void*) {
         esp_task_wdt_reset();
         logEarlierTimes();
         if (letGo()) {
-            note(wantPause ? "paused" : "let go of the machine to use Wi-Fi");
+            note(wantPause ? "paused" : "waiting for the setup page");
             delay(500);
             continue;
         }
@@ -443,6 +453,14 @@ void task(void*) {
         encrypted = false;
         setTherapy(false);
         update([](Status& s) { s.connected = false; });
+        if (lending && !client->isConnected()) {
+            note("let go of the machine to upload");
+            lent = true;
+            for (uint32_t start = millis(); millis() - start < lendMs; delay(100)) esp_task_wdt_reset();
+            lendMs = 0;   // or the next connection would be lent as well
+            lent = false;
+        }
+        lending = false;
         for (uint32_t start = millis(); millis() - start < wait && !letGo(); delay(100)) esp_task_wdt_reset();
     }
 }
@@ -493,6 +511,16 @@ void rest(uint32_t ms) {
     restFrom = millis();
     restMs = ms;
 }
+
+bool lend(uint32_t ms) {
+    lendMs = ms;
+    for (uint32_t start = millis(); !lent && millis() - start < LEND_WAIT_MS;) delay(50);
+    if (lent) return true;
+    lendMs = 0;   // also ends one granted just now
+    return false;
+}
+
+void takeBack() { lendMs = 0; }
 
 Status status() {
     xSemaphoreTake(lock, portMAX_DELAY);
