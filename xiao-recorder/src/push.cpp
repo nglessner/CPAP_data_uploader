@@ -79,7 +79,8 @@ as11::Answer post(esp_http_client_handle_t client, const std::string& name, uint
     return {status, d["size"]};
 }
 
-// The card is only held while reading from it, never while the network is slow.
+// Each of these holds the card only briefly: others wait for it, one of them the
+// loop that turns Wi-Fi off when a stream starts.
 size_t readChunk(const std::string& path, uint32_t from) {
     store::Reader reader;
     if (!reader.ok()) return 0;
@@ -90,29 +91,35 @@ size_t readChunk(const std::string& path, uint32_t from) {
     return n;
 }
 
+bool sizeOf(const std::string& path, uint32_t& size) {
+    store::Reader reader;
+    struct stat info;
+    if (!reader.ok() || stat(path.c_str(), &info)) return false;
+    size = info.st_size;
+    return true;
+}
+
+bool ours(const char* name) {    // <boot id>-<number>.log
+    return strspn(name, "0123456789abcdef") == 8 && name[8] == '-' && strspn(name + 9, "0123456789") == 4 &&
+           !strcmp(name + 13, ".log");
+}
+
 // Files of earlier boots never change, so a sent one is not looked at again.
-bool waiting(std::vector<std::pair<std::string, uint32_t>>& files) {
+bool list(std::vector<std::string>& names) {
     store::Reader reader;
     DIR* dir = reader.ok() ? opendir(store::DIR) : nullptr;
     if (!dir) return false;
-    while (dirent* e = readdir(dir)) {
-        std::string name = e->d_name;
-        if (name.size() != 17 || name.compare(13, 4, ".log")) continue;
-        auto was = done.find(name);
-        if (was != done.end() && name.compare(0, 8, store::bootName())) continue;
-        struct stat info;
-        if (stat((std::string(store::DIR) + "/" + name).c_str(), &info)) continue;
-        if (was == done.end() || was->second != info.st_size) files.push_back({name, info.st_size});
-    }
+    while (dirent* e = readdir(dir))
+        if (ours(e->d_name) && (!done.count(e->d_name) || !strncmp(e->d_name, store::bootName(), 8)))
+            names.push_back(e->d_name);
     closedir(dir);
-    std::sort(files.begin(), files.end());
     return true;
 }
 
 const char* round() {
-    std::vector<std::pair<std::string, uint32_t>> files;
-    if (!waiting(files)) return "card not ready";
-    if (files.empty()) return nullptr;
+    std::vector<std::string> names;
+    if (!list(names)) return "card not ready";
+    std::sort(names.begin(), names.end());
     esp_http_client_config_t config = {};
     config.url = SLEEP_URL;
     config.method = HTTP_METHOD_POST;
@@ -124,16 +131,20 @@ const char* round() {
     if (!client) return "out of memory";
     esp_http_client_set_header(client, "Authorization", "Bearer " SLEEP_TOKEN);
     const char* problem = nullptr;
-    for (auto& file : files) {
-        const std::string& name = file.first;
+    for (auto& name : names) {
         std::string path = std::string(store::DIR) + "/" + name;
-        if (!as11::pushFile(
-                file.second, [&](uint32_t from) { return readChunk(path, from); },
+        uint32_t size = 0;
+        bool sized = clear() && sizeOf(path, size);
+        auto was = done.find(name);
+        if (sized && was != done.end() && was->second == size) continue;
+        if (!sized ||
+            !as11::pushFile(
+                size, [&](uint32_t from) { return readChunk(path, from); },
                 [&](uint32_t offset, size_t n) { return post(client, name, offset, n); })) {
-            problem = clear() ? "server did not take a file" : "stopped for therapy or Wi-Fi";
+            problem = clear() ? "a file could not be read or sent" : "stopped for therapy or Wi-Fi";
             break;
         }
-        done[name] = file.second;
+        done[name] = size;
     }
     esp_http_client_cleanup(client);
     return problem;
@@ -161,6 +172,10 @@ void task(void*) {
 void begin() {
     if (!*SLEEP_URL || !*SLEEP_TOKEN) {
         note = "off";
+        return;
+    }
+    if (strncmp(SLEEP_URL, "https://", 8)) {    // the token and recordings are private
+        note = "SLEEP_URL must start with https://";
         return;
     }
     chunk = (uint8_t*)ps_malloc(CHUNK);
