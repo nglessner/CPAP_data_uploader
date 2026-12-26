@@ -81,6 +81,7 @@ void handleStatus() {
     mo["paused"] = m.paused;
     mo["connected"] = m.connected;
     mo["therapy"] = m.therapy;
+    mo["quiet"] = m.quiet;
     mo["streaming"] = m.streaming;
     mo["rssi"] = m.rssi;
     mo["sessions"] = m.sessions;

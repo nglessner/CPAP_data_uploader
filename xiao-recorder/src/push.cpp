@@ -36,11 +36,10 @@ namespace push {
 namespace {
 
 // While the machine is connected, Wi-Fi manages well under 1 KB/s; without it
-// about 60. So the machine is let go to send, but not until therapy has been off
-// for longer than a break at night, and never for long: a start of therapy in
-// that time is recorded late.
-constexpr uint32_t QUIET_MS = 900000;
+// about 60. So the machine is let go to send, but never for long: a start of
+// therapy in that time is recorded late.
 constexpr uint32_t LEND_MS = 120000;
+constexpr uint32_t SEND_MS = 100000;       // the last request has to end within LEND_MS
 constexpr uint32_t EVERY_MS = 600000;
 constexpr uint32_t FAILED_MS = 3600000;    // letting go for nothing
 constexpr int TIMEOUT_MS = 10000;
@@ -57,12 +56,11 @@ uint8_t* chunk;                          // in PSRAM
 std::map<std::string, uint32_t> done;    // files the server has, and their size
 char reply[128];
 size_t replyLen;
-uint32_t busyAt = 0, lentAt = 0;         // therapy last seen; machine let go
+uint32_t lentAt = 0;                     // when the machine was asked for
 bool outOfTime;
 
 bool clear() {
     machine::Status m = machine::status();
-    if (m.therapy || m.streaming) busyAt = millis();
     return wifi::joined() && ntp::synced() && !m.therapy && !m.streaming;
 }
 
@@ -86,7 +84,7 @@ esp_err_t onEvent(esp_http_client_event_t* e) {
 }
 
 as11::Answer post(esp_http_client_handle_t client, const std::string& name, uint32_t offset, size_t n) {
-    outOfTime = millis() - lentAt > LEND_MS;
+    outOfTime = millis() - lentAt > SEND_MS;
     if (outOfTime || !clear()) return {0, 0};
     std::string url = SLEEP_URL "/api/recorder/" HOSTNAME "/files/" + name + "?offset=" + std::to_string(offset);
     esp_http_client_set_url(client, url.c_str());
@@ -165,10 +163,11 @@ const char* round() {
         auto was = done.find(name);
         if (sized && was != done.end() && was->second == size) continue;
         if (sized && !lent) {
-            if (!serverFound()) problem = NO_SERVER;
+            bool found = serverFound();
+            lentAt = millis();
+            if (!found) problem = NO_SERVER;
             else if (!machine::lend(LEND_MS)) problem = IN_USE;
             if (problem) break;
-            lentAt = millis();
             lent = true;
         }
         if (!sized ||
@@ -191,8 +190,7 @@ void task(void*) {
     uint32_t triedAt = 0, wait = 0;
     for (;;) {
         delay(5000);
-        // Only the machine can say that therapy is off, so it has to be connected.
-        if (clear() && machine::status().connected && millis() - busyAt > QUIET_MS && millis() - triedAt >= wait) {
+        if (clear() && machine::status().quiet && millis() - triedAt >= wait) {
             const char* problem = round();
             note = problem ? problem : "all sent";
             if (!problem) okAt = millis();

@@ -29,6 +29,7 @@ constexpr uint32_t RETRY_MS = 5000;
 constexpr uint32_t PAIRING_LOST_RETRY_MS = 600000;
 constexpr uint32_t CALL_MS = 10000;
 constexpr uint32_t STALL_MS = 30000;
+constexpr uint32_t QUIET_MS = 900000;     // therapy off before it is lent: longer than a break at night
 constexpr uint32_t LEND_WAIT_MS = 20000;
 constexpr uint32_t POLL_MS = 30000;       // in case the therapy event is missed
 constexpr uint32_t TIME_EVERY_MS = 60000;
@@ -61,6 +62,7 @@ bool therapy = false, streaming = false, lending = false;
 int nextId;
 int waitingFor = 0;
 JsonDocument reply;
+uint32_t offFrom = 0;                     // since when the machine says therapy is off, or 0
 uint32_t timeLoggedAt = 0;
 uint32_t reportAt = 0;                    // when the previous stream report arrived
 struct Tick {
@@ -88,10 +90,15 @@ template <typename F> void update(F f) {
     xSemaphoreGive(lock);
 }
 
-void setTherapy(bool on) {
-    therapy = on;
-    update([&](Status& s) { s.therapy = on; });
+// The machine's FGState, "" when it is not known.
+void setState(const char* state) {
+    therapy = !strcmp(state, "Therapy");
+    if (therapy || !*state) offFrom = 0;
+    else if (!offFrom) offFrom = millis() | 1;
+    update([](Status& s) { s.therapy = therapy; });
 }
+
+bool isQuiet() { return offFrom && millis() - offFrom > QUIET_MS; }
 
 // ── crypto ──
 Bytes unhex(const char* s) {
@@ -167,7 +174,7 @@ void onEvents(JsonObjectConst params) {
     const char* id = params["dataId"] | "";
     for (JsonObjectConst e : params["events"].as<JsonArrayConst>()) {
         if (!strcmp(id, "FGState")) {
-            if (e["value"].is<const char*>()) setTherapy(e["value"] == "Therapy");
+            if (e["value"].is<const char*>()) setState(e["value"]);
         } else if (!strcmp(id, "TherapyEvents-RespiratoryEvents")) {
             if (!(e["event"] | "")[0] || !(e["reportTime"] | "")[0]) continue;
             JsonDocument out;
@@ -200,6 +207,9 @@ void onMessage(const Bytes& text) {
             onEvents(doc["params"]);
         }
     } else if (waitingFor && doc["id"] == waitingFor) {
+        // Here, so that an event behind this answer has the last word.
+        JsonVariantConst state = doc["result"]["FGState"];
+        if (state.is<const char*>()) setState(state);
         reply = std::move(doc);
         waitingFor = 0;
     }
@@ -299,7 +309,7 @@ bool openSession(bool& pairingLost) {
 bool readState() {
     if (!call(nextId++, "Get", "[\"SerialNumber\",\"FGState\"]")) return false;
     assembler.setSerial(reply["result"]["SerialNumber"] | "");
-    setTherapy(reply["result"]["FGState"] == "Therapy");
+    if (!reply["result"]["FGState"].is<const char*>()) offFrom = 0;
     return true;
 }
 
@@ -423,10 +433,14 @@ uint32_t once() {
             // Therapy may have started without a word of it reaching us yet.
             if (!readState()) return 0;
             if (therapy) continue;
-            lending = true;
-            return 0;
+            if (isQuiet()) {
+                lending = true;
+                return 0;
+            }
+            lendMs = 0;
         }
         pump(1000);
+        update([](Status& s) { s.quiet = isQuiet(); });
         if (!therapy && millis() - polled > POLL_MS) {
             if (!readState()) return 0;
             polled = millis();
@@ -451,8 +465,8 @@ void task(void*) {
         if (client->isConnected()) client->disconnect();
         for (int i = 0; i < 50 && client->isConnected(); i++) delay(100);
         encrypted = false;
-        setTherapy(false);
-        update([](Status& s) { s.connected = false; });
+        setState("");
+        update([](Status& s) { s.connected = s.quiet = false; });
         if (lending && !client->isConnected()) {
             note("let go of the machine to upload");
             lent = true;
@@ -514,7 +528,7 @@ void rest(uint32_t ms) {
 
 bool lend(uint32_t ms) {
     lendMs = ms;
-    for (uint32_t start = millis(); !lent && millis() - start < LEND_WAIT_MS;) delay(50);
+    for (uint32_t start = millis(); !lent && lendMs && millis() - start < LEND_WAIT_MS;) delay(50);
     if (lent) return true;
     lendMs = 0;   // also ends one granted just now
     return false;
