@@ -3,6 +3,7 @@
 
 #include "link.h"
 #include "net.h"
+#include "push.h"
 #include "store.h"
 
 void setup() {
@@ -13,6 +14,7 @@ void setup() {
     store::begin();
     machine::begin();
     net::begin();
+    push::begin();
 }
 
 void loop() {

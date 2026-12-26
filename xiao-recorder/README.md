@@ -53,7 +53,19 @@ name and password here, then turn it on.
 HTTP is not encrypted. On a shared network others could read the token, so use a
 phone hotspot or your own travel router.
 
-## Getting recordings
+## Sending recordings to Sleep
+
+Set `SLEEP_URL` and `SLEEP_TOKEN` in `secrets.h` and the recorder sends its card
+files to a Sleep server by itself: when Wi-Fi comes back a minute after therapy,
+and every ten minutes while it stays on. It never sends during therapy. It asks
+the server how much of each file it has and continues from there, so an upload
+that is cut short resumes, and nothing is lost where the server is out of reach.
+The files also stay on the card. `push` in `/status` says how the last try went.
+
+The server needs a certificate from a public authority. Nothing is sent
+without one.
+
+## Getting recordings by hand
 
 ```bash
 python3 host/fetch.py DIR --token-file TOKEN_FILE
