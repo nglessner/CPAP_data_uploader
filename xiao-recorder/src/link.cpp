@@ -62,8 +62,8 @@ bool therapy = false, streaming = false, lending = false;
 int nextId;
 int waitingFor = 0;
 JsonDocument reply;
-bool saidOff = false;                     // the machine says therapy is off,
-uint32_t offFrom = 0;                     // since then
+std::string fgState;                      // what the machine last said, "" if not known,
+uint32_t fgFrom = 0;                      // and since when
 uint32_t timeLoggedAt = 0;
 uint32_t reportAt = 0;                    // when the previous stream report arrived
 struct Tick {
@@ -94,13 +94,13 @@ template <typename F> void update(F f) {
 // The machine's FGState, "" when it is not known.
 void setState(const char* state) {
     therapy = !strcmp(state, "Therapy");
-    bool off = !therapy && *state;
-    if (off && !saidOff) offFrom = millis();
-    saidOff = off;
+    if (fgState != state) fgFrom = millis();
+    fgState = state;
     update([](Status& s) { s.therapy = therapy; });
 }
 
-bool isQuiet() { return saidOff && millis() - offFrom > QUIET_MS; }
+// Only "Therapy" is known by name, so any change of state starts the wait again.
+bool isQuiet() { return !fgState.empty() && !therapy && millis() - fgFrom > QUIET_MS; }
 
 // ── crypto ──
 Bytes unhex(const char* s) {
@@ -174,10 +174,11 @@ as11::SecondAssembler assembler([](const Bytes& block, uint64_t endMs, bool full
 
 void onEvents(JsonObjectConst params) {
     const char* id = params["dataId"] | "";
+    if (!strcmp(id, "FGState") && !params["events"].is<JsonArrayConst>()) fgState.clear();
     for (JsonObjectConst e : params["events"].as<JsonArrayConst>()) {
         if (!strcmp(id, "FGState")) {
             if (e["value"].is<const char*>()) setState(e["value"]);
-            else saidOff = false;
+            else fgState.clear();
         } else if (!strcmp(id, "TherapyEvents-RespiratoryEvents")) {
             if (!(e["event"] | "")[0] || !(e["reportTime"] | "")[0]) continue;
             JsonDocument out;
@@ -312,7 +313,7 @@ bool openSession(bool& pairingLost) {
 bool readState() {
     if (!call(nextId++, "Get", "[\"SerialNumber\",\"FGState\"]")) return false;
     assembler.setSerial(reply["result"]["SerialNumber"] | "");
-    if (!reply["result"]["FGState"].is<const char*>()) saidOff = false;
+    if (!reply["result"]["FGState"].is<const char*>()) fgState.clear();
     return true;
 }
 
