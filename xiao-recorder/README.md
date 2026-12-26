@@ -32,6 +32,25 @@ Later updates can go over Wi-Fi, while no therapy is running:
 AS11_OTA=<HTTP_TOKEN> pio run -e ota -t upload
 ```
 
+## Changing Wi-Fi from a phone
+
+Recording never needs Wi-Fi. To add a network, set `SETUP_PASSWORD` in
+`secrets.h`, then:
+
+- On a network it knows: open `http://as11-xiao.local/`, user `admin`, with the
+  setup password.
+- Anywhere else: about a minute after it finds no known network it opens its own,
+  named `as11-xiao`. Join that with the setup password. If the page does not open
+  by itself, go to `http://192.168.4.1/`.
+
+It keeps up to eight networks, across restarts and updates, and joins the
+strongest one in range. It only sees 2.4 GHz networks that announce their name,
+and cannot get past a sign-in page. For a phone hotspot, choose 2.4 GHz, save its
+name and password here, then turn it on.
+
+HTTP is not encrypted. On a shared network others could read the token, so use a
+phone hotspot or your own travel router.
+
 ## Getting recordings
 
 ```bash
@@ -49,6 +68,7 @@ HTTP, all with `Authorization: Bearer <HTTP_TOKEN>`:
 
 | Request | |
 | --- | --- |
+| `GET /`, `POST /wifi` | the phone page (setup password instead of the token) |
 | `GET /status` | connection, therapy, card and memory state |
 | `GET /files` | file names and sizes on the card |
 | `GET /file?name=&from=` | a file's bytes from an offset |
