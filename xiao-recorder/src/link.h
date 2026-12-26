@@ -20,6 +20,7 @@ struct Status {
 
 void begin();
 void pause(bool on);                 // remembered across restarts
+void rest(uint32_t ms);              // let go of the machine this long, but never while recording
 Status status();
 
 }  // namespace machine

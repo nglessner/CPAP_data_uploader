@@ -25,7 +25,14 @@ namespace {
 
 constexpr uint32_t SCAN_MS = 20000;
 constexpr uint32_t JOIN_MS = 8000;          // then the next access point
+constexpr uint32_t RETRY_MS = 500;
 constexpr uint32_t AGAIN_MS = 30000;
+// Our own network is hopelessly slow next to a Bluetooth connection, so the
+// machine is let go while a phone needs it. The gaps let it back in even if a
+// phone keeps joining by itself; once it records, our network is off.
+constexpr uint32_t PAGE_MS = 120000;         // after each use of the page
+constexpr uint32_t GREET_MS = 45000;         // after a phone joins
+constexpr uint32_t GREET_AGAIN_MS = 120000;
 constexpr uint32_t OPEN_AFTER_MS = 45000;    // a router restarting is not a trip
 constexpr uint32_t REPLY_MS = 1500;          // let the page reach the phone first
 constexpr size_t MAX_SAVED = 8;
@@ -49,8 +56,11 @@ std::vector<Seen> seen;         // every access point, strongest first
 // point may ignore us to steer us to 5 GHz while a weaker one lets us in.
 std::vector<Seen> candidates;
 State state = IDLE;
-bool open = false, scanSoon = false;
-uint32_t since = 0, lostAt = 0, scanAt = 0;
+Seen target;                    // the one being joined
+bool open = false, scanSoon = false, phoneHere = false, greet = false;
+uint32_t since = 0, lostAt = 0, scanAt = 0, triedAt = 0, greetedAt = 0;
+uint32_t busyAt = 0, busyMs = 0;    // a phone is using our network
+volatile bool refused = false;
 
 void load() {
     Preferences prefs;
@@ -87,8 +97,6 @@ const char* passwordFor(const String& ssid) {
 }
 
 void enter(State s) {
-    // Some access points ignore the first tries. Elsewhere it would disturb a scan.
-    WiFi.setAutoReconnect(s == JOINING);
     state = s;
     since = millis();
 }
@@ -100,14 +108,19 @@ void scan() {
     WiFi.scanNetworks(true);
 }
 
+void join() {
+    const char* password = passwordFor(target.ssid);
+    refused = false;
+    triedAt = millis();
+    if (password) WiFi.begin(target.ssid.c_str(), *password ? password : nullptr, target.channel, target.bssid);
+}
+
 void joinNext() {
     if (candidates.empty()) return enter(IDLE);
-    Seen s = candidates.front();
+    target = candidates.front();
     candidates.erase(candidates.begin());
-    const char* password = passwordFor(s.ssid);
-    if (!password) return joinNext();
     enter(JOINING);
-    WiFi.begin(s.ssid.c_str(), *password ? password : nullptr, s.channel, s.bssid);
+    join();
 }
 
 void scanned(int n) {
@@ -127,6 +140,12 @@ void scanned(int n) {
     joinNext();
 }
 
+void busy(uint32_t ms) {
+    busyAt = millis();
+    busyMs = ms;
+    machine::rest(ms);
+}
+
 void openSetup() {
     WiFi.mode(WIFI_AP_STA);
     if (!WiFi.softAP(HOSTNAME, SETUP_PASSWORD)) return;
@@ -138,14 +157,23 @@ void openSetup() {
 void closeSetup() {
     dns.stop();
     WiFi.softAPdisconnect(true);
-    open = false;
+    open = phoneHere = greet = false;
+    busy(0);
 }
 
 bool throughSetup() { return open && web->client().localIP() == WiFi.softAPIP(); }
 
 // Joining our own network already took the password.
 bool allowed() {
-    if (throughSetup()) return true;
+    String origin = web->header("Origin");    // sent with every form: only ours may change things
+    if (origin.length() && origin != "http://" + web->hostHeader()) {
+        web->send(403, "text/plain", "wrong origin\n");
+        return false;
+    }
+    if (throughSetup()) {
+        busy(PAGE_MS);
+        return true;
+    }
     if (CAN_SETUP && web->authenticate("admin", SETUP_PASSWORD)) return true;
     web->requestAuthentication();
     return false;
@@ -177,7 +205,7 @@ void handlePage() {
     machine::Status m = machine::status();
     store::Status c = store::status();
     String b = "<p>";
-    b += m.paused ? "Paused" : m.connected ? "Connected to the AirSense" : "Not connected to the AirSense";
+    b += m.paused ? "Paused" : throughSetup() ? "The AirSense is let go while you use this page" : m.connected ? "Connected to the AirSense" : "Not connected to the AirSense";
     b += c.cardOk ? ". Card has " + String((uint32_t)(c.freeBytes / 1000000)) + " MB free.</p>" : ". <b>Card is not working.</b></p>";
     b += "<p>" + (joined() ? "On Wi-Fi network <b>" + escaped(WiFi.SSID()) + "</b>" : String("Not on Wi-Fi")) + ".</p>";
     b += "<h2>Add a network</h2><form method=post action=/wifi><label>Name<input name=ssid list=seen maxlength=32 "
@@ -221,7 +249,7 @@ void handleChange() {
     if (forget) return sendPage("<p>Removed. <a href=/>Back</a>");
     if (joined()) return sendPage("<p>Saved. It is used when this network is out of range. <a href=/>Back</a>");
     sendPage("<p>Saved. This setup network closes once the recorder has joined <b>" + escaped(ssid) +
-             "</b>. If it is still here in a minute, that network is out of range or the password is wrong. <a href=/>Back</a>");
+             "</b>. If it is still here in a few minutes, that network is out of range or the password is wrong. <a href=/>Back</a>");
 }
 
 }  // namespace
@@ -233,9 +261,12 @@ void begin(WebServer& server) {
     web = &server;
     load();
     WiFi.persistent(false);
+    WiFi.setAutoReconnect(false);    // it would compete with loop()
     WiFi.setHostname(HOSTNAME);
     WiFi.onEvent([](arduino_event_id_t, arduino_event_info_t info) {
-        Serial.printf("[wifi] link lost or refused, reason %d\n", info.wifi_sta_disconnected.reason);
+        int reason = info.wifi_sta_disconnected.reason;
+        Serial.printf("[wifi] link lost or refused, reason %d\n", reason);
+        if (reason != WIFI_REASON_ASSOC_LEAVE) refused = true;    // that one is our own doing
     }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
     server.on("/", HTTP_GET, handlePage);
     server.on("/wifi", HTTP_POST, handleChange);
@@ -264,11 +295,25 @@ void stop() {
 
 void loop() {
     uint32_t now = millis();
-    if (open) dns.processNextRequest();
+    if (open) {
+        dns.processNextRequest();
+        bool phone = WiFi.softAPgetStationNum();
+        if (phone && !phoneHere) greet = true;
+        if (!phone && phoneHere) {
+            greet = false;
+            busy(0);
+        }
+        if (greet && (!greetedAt || now - greetedAt > GREET_AGAIN_MS)) {
+            greet = false;
+            greetedAt = now;
+            busy(GREET_MS);
+        }
+        phoneHere = phone;
+    }
     if (scanSoon && now - scanAt > REPLY_MS) {
         scanSoon = false;
         lostAt = now;
-        scan();
+        return scan();
     }
     switch (state) {
         case SCANNING: {
@@ -287,6 +332,8 @@ void loop() {
                 Serial.printf("[wifi] could not join (%d)\n", WiFi.status());
                 WiFi.disconnect();
                 joinNext();
+            } else if (refused && now - triedAt > RETRY_MS) {
+                join();    // some access points ignore the first tries
             }
             break;
         case JOINED:
@@ -297,8 +344,9 @@ void loop() {
             break;
         case IDLE:
             if (CAN_SETUP && !open && now - lostAt > OPEN_AFTER_MS) openSetup();
-            // Looking around would interrupt a phone that is using the page.
-            if (now - since > AGAIN_MS && !(open && WiFi.softAPgetStationNum())) scan();
+            // Looking around would interrupt a phone that is using the page. One that
+            // merely stays connected must not keep us from finding its hotspot.
+            if (now - since > AGAIN_MS && millis() - busyAt >= busyMs) scan();
             break;
     }
 }

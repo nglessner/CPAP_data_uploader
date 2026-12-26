@@ -47,6 +47,7 @@ volatile bool haveFound = false;
 SemaphoreHandle_t lock;
 Status st = {};
 volatile bool wantPause = false;
+volatile uint32_t restFrom = 0, restMs = 0;
 uint32_t lastBlockAt = 0;
 
 // Everything below belongs to the link task.
@@ -328,12 +329,14 @@ void onNotify(NimBLERemoteCharacteristic*, uint8_t* data, size_t len, bool) {
     xStreamBufferSend(rx, data, len, 0);
 }
 
+bool letGo() { return wantPause || millis() - restFrom < restMs; }
+
 bool scan() {
     haveFound = false;
     NimBLEScan* s = NimBLEDevice::getScan();
     s->start(SCAN_MS);
     uint32_t start = millis();
-    while (!haveFound && !wantPause && millis() - start < SCAN_MS) {
+    while (!haveFound && !letGo() && millis() - start < SCAN_MS) {
         esp_task_wdt_reset();
         delay(50);
     }
@@ -408,7 +411,7 @@ uint32_t once() {
         return RETRY_MS;
     note("");
     uint32_t polled = millis();
-    while (client->isConnected() && !wantPause) {
+    while (client->isConnected() && !letGo()) {
         if (therapy) {
             record();
             return 0;   // a fresh session for the next one
@@ -429,8 +432,8 @@ void task(void*) {
     for (;;) {
         esp_task_wdt_reset();
         logEarlierTimes();
-        if (wantPause) {
-            note("paused");
+        if (letGo()) {
+            note(wantPause ? "paused" : "waiting for the setup page");
             delay(500);
             continue;
         }
@@ -440,7 +443,7 @@ void task(void*) {
         encrypted = false;
         setTherapy(false);
         update([](Status& s) { s.connected = false; });
-        for (uint32_t start = millis(); millis() - start < wait && !wantPause; delay(100)) esp_task_wdt_reset();
+        for (uint32_t start = millis(); millis() - start < wait && !letGo(); delay(100)) esp_task_wdt_reset();
     }
 }
 
@@ -483,6 +486,12 @@ void pause(bool on) {
     prefs.putBool("paused", on);
     prefs.end();
     wantPause = on;
+}
+
+void rest(uint32_t ms) {
+    restMs = 0;
+    restFrom = millis();
+    restMs = ms;
 }
 
 Status status() {

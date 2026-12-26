@@ -161,8 +161,8 @@ void connected() {
 
 void begin() {
     wifi::begin(server);
-    static const char* headers[] = {"Authorization"};
-    server.collectHeaders(headers, 1);
+    static const char* headers[] = {"Authorization", "Origin"};
+    server.collectHeaders(headers, 2);
     server.on("/status", HTTP_GET, handleStatus);
     server.on("/files", HTTP_GET, handleFiles);
     server.on("/file", HTTP_GET, handleFile);

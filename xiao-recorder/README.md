@@ -41,7 +41,8 @@ Recording never needs Wi-Fi. To add a network, set `SETUP_PASSWORD` in
   setup password.
 - Anywhere else: about a minute after it finds no known network it opens its own,
   named `as11-xiao`. Join that with the setup password. If the page does not open
-  by itself, go to `http://192.168.4.1/`.
+  by itself, go to `http://192.168.4.1/`. The page can take up to two minutes to
+  answer, and the recorder lets go of the AirSense while you use it.
 
 It keeps up to eight networks, across restarts and updates, and joins the
 strongest one in range. It only sees 2.4 GHz networks that announce their name,
