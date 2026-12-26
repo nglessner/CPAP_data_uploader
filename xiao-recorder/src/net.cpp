@@ -16,6 +16,7 @@
 #include "ntp.h"
 #include "secrets_file.h"
 #include "store.h"
+#include "wifi_setup.h"
 
 #ifndef HOSTNAME
 #define HOSTNAME "as11-xiao"
@@ -44,12 +45,11 @@ namespace net {
 namespace {
 
 constexpr uint32_t AFTER_MS = 60000;      // a short break in therapy keeps it off
-constexpr uint32_t REJOIN_MS = 30000;
 
 WebServer server(80);
-bool on = false, up = false;
+bool on = false, up = false, serving = false;
 bool streamed = false;
-uint32_t streamedAt = 0, triedAt = 0;
+uint32_t streamedAt = 0;
 
 bool allowed() {
     if (*HTTP_TOKEN && server.header("Authorization") == "Bearer " HTTP_TOKEN) return true;
@@ -155,16 +155,14 @@ void connected() {
     Serial.printf("[net] up as %s\n", WiFi.localIP().toString().c_str());
     ArduinoOTA.begin();    // also starts mDNS
     MDNS.addService("http", "tcp", 80);
-    server.begin();
 }
 
 }  // namespace
 
 void begin() {
-    WiFi.persistent(false);
-    WiFi.setHostname(HOSTNAME);
-    static const char* headers[] = {"Authorization"};
-    server.collectHeaders(headers, 1);
+    wifi::begin(server);
+    static const char* headers[] = {"Authorization", "Origin"};
+    server.collectHeaders(headers, 2);
     server.on("/status", HTTP_GET, handleStatus);
     server.on("/files", HTTP_GET, handleFiles);
     server.on("/file", HTTP_GET, handleFile);
@@ -183,40 +181,30 @@ void loop() {
     }
     bool want = !streamed || now - streamedAt > AFTER_MS;
     if (want && !on) {
-        WiFi.mode(WIFI_STA);
-        WiFi.setSleep(true);   // required while Bluetooth is running
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+        wifi::start();
         ntp::begin();
         on = true;
-        triedAt = millis();
     } else if (!want && on) {
         Serial.println("[net] off for the night");
-        if (up) {
-            server.stop();
-            ArduinoOTA.end();
-        }
-        WiFi.disconnect(true);
-        WiFi.mode(WIFI_OFF);
-        on = up = false;
+        if (serving) server.stop();
+        if (up) ArduinoOTA.end();
+        wifi::stop();
+        on = up = serving = false;
     }
     if (!on) return;
-    bool joined = WiFi.status() == WL_CONNECTED;
-    if (joined && !up) connected();
-    if (!joined && up) {
-        server.stop();
-        ArduinoOTA.end();
-        triedAt = millis();
+    wifi::loop();
+    if (wifi::serving() != serving) {
+        serving = !serving;
+        if (serving) server.begin();
+        else server.stop();
     }
-    up = joined;
-    if (!joined && millis() - triedAt > REJOIN_MS) {
-        WiFi.disconnect();
-        WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-        triedAt = millis();
+    if (wifi::joined() != up) {
+        up = !up;
+        if (up) connected();
+        else ArduinoOTA.end();
     }
-    if (joined) {
-        server.handleClient();
-        ArduinoOTA.handle();
-    }
+    if (serving) server.handleClient();
+    if (up) ArduinoOTA.handle();
 }
 
 }  // namespace net
