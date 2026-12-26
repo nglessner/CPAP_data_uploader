@@ -62,7 +62,8 @@ bool therapy = false, streaming = false, lending = false;
 int nextId;
 int waitingFor = 0;
 JsonDocument reply;
-uint32_t offFrom = 0;                     // since when the machine says therapy is off, or 0
+bool saidOff = false;                     // the machine says therapy is off,
+uint32_t offFrom = 0;                     // since then
 uint32_t timeLoggedAt = 0;
 uint32_t reportAt = 0;                    // when the previous stream report arrived
 struct Tick {
@@ -93,12 +94,13 @@ template <typename F> void update(F f) {
 // The machine's FGState, "" when it is not known.
 void setState(const char* state) {
     therapy = !strcmp(state, "Therapy");
-    if (therapy || !*state) offFrom = 0;
-    else if (!offFrom) offFrom = millis() | 1;
+    bool off = !therapy && *state;
+    if (off && !saidOff) offFrom = millis();
+    saidOff = off;
     update([](Status& s) { s.therapy = therapy; });
 }
 
-bool isQuiet() { return offFrom && millis() - offFrom > QUIET_MS; }
+bool isQuiet() { return saidOff && millis() - offFrom > QUIET_MS; }
 
 // ── crypto ──
 Bytes unhex(const char* s) {
@@ -175,6 +177,7 @@ void onEvents(JsonObjectConst params) {
     for (JsonObjectConst e : params["events"].as<JsonArrayConst>()) {
         if (!strcmp(id, "FGState")) {
             if (e["value"].is<const char*>()) setState(e["value"]);
+            else saidOff = false;
         } else if (!strcmp(id, "TherapyEvents-RespiratoryEvents")) {
             if (!(e["event"] | "")[0] || !(e["reportTime"] | "")[0]) continue;
             JsonDocument out;
@@ -309,7 +312,7 @@ bool openSession(bool& pairingLost) {
 bool readState() {
     if (!call(nextId++, "Get", "[\"SerialNumber\",\"FGState\"]")) return false;
     assembler.setSerial(reply["result"]["SerialNumber"] | "");
-    if (!reply["result"]["FGState"].is<const char*>()) offFrom = 0;
+    if (!reply["result"]["FGState"].is<const char*>()) saidOff = false;
     return true;
 }
 
@@ -432,6 +435,7 @@ uint32_t once() {
         if (lendMs) {
             // Therapy may have started without a word of it reaching us yet.
             if (!readState()) return 0;
+            while (!xStreamBufferIsEmpty(rx)) pump(0);
             if (therapy) continue;
             if (isQuiet()) {
                 lending = true;
