@@ -26,6 +26,9 @@ pio run -t upload
 
 If the port does not appear, hold **B** while plugging the board in.
 
+After changing `secrets.h`, run `pio run -t clean` first. PlatformIO does not
+notice that file and would upload the old settings.
+
 Later updates can go over Wi-Fi, while no therapy is running:
 
 ```bash
@@ -53,11 +56,32 @@ name and password here, then turn it on.
 HTTP is not encrypted. On a shared network others could read the token, so use a
 phone hotspot or your own travel router.
 
-## Getting recordings
+## Sending recordings to Sleep
+
+Set `SLEEP_URL` and `SLEEP_TOKEN` in `secrets.h` and the recorder sends its card
+files to a Sleep server by itself, once the AirSense has been connected with
+therapy off for 15 minutes (`quiet` in `/status`). It asks the server how much of each
+file it has and continues from there, so an upload that is cut short resumes, and
+nothing is lost where the server is out of reach.
+
+Wi-Fi is far too slow while the AirSense is connected, so the recorder lets go of
+it to send. A night takes about a minute and a half. After two minutes at most it
+takes the AirSense back, and sends the rest after another 15 minutes. Therapy that
+starts in those two minutes is recorded from when it reconnects.
+
+The files also stay on the card. `push` in `/status` says how the last try went.
+
+The server needs a certificate from a public authority. Nothing is sent
+without one.
+
+## Getting recordings by hand
 
 ```bash
 python3 host/fetch.py DIR --token-file TOKEN_FILE
 ```
+
+If it is slow, `POST /pause` first and `POST /resume` after: Wi-Fi is about a
+hundred times faster without the AirSense connected.
 
 This copies whatever is new into `DIR/raw` and builds `DIR/spool`, the layout
 cpap-relay writes. Each minute file's modification time is the true time of its

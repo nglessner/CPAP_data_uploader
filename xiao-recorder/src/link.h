@@ -8,6 +8,7 @@ namespace machine {
 
 struct Status {
     bool connected, therapy, streaming, paused;
+    bool quiet;                      // connected, and therapy off long enough to be lent
     int rssi;
     uint32_t blocks, events;         // since boot
     uint32_t sessions;
@@ -21,6 +22,10 @@ struct Status {
 void begin();
 void pause(bool on);                 // remembered across restarts
 void rest(uint32_t ms);              // let go of the machine this long, but never while recording
+// For Wi-Fi, which hardly works beside the connection: lets go of the machine for
+// at most this long, if it is quiet and says once more that therapy is off.
+bool lend(uint32_t ms);
+void takeBack();
 Status status();
 
 }  // namespace machine

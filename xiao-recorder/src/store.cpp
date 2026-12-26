@@ -32,7 +32,8 @@ volatile uint64_t freeBytes = 0;
 
 // Writer task only.
 int fd = -1;
-uint32_t bootId, openedAt, syncedAt;
+uint32_t openedAt, syncedAt;
+char bootId[9];                          // set once, before the task starts
 std::vector<Record*> unsynced;           // written, but not yet known to be on the card
 
 void push(const char* tag, const void* body, size_t len) {
@@ -83,7 +84,7 @@ bool sync() {
 
 bool openFile() {
     char path[48];
-    snprintf(path, sizeof path, "%s/%08x-%04u.log", DIR, (unsigned)bootId, (unsigned)files);
+    snprintf(path, sizeof path, "%s/%s-%04u.log", DIR, bootId, (unsigned)files);
     fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0666);
     files = files + 1;
     openedAt = syncedAt = millis();
@@ -154,7 +155,7 @@ void writer(void*) {
 }  // namespace
 
 void begin() {
-    bootId = esp_random();
+    snprintf(bootId, sizeof bootId, "%08x", (unsigned)esp_random());
     readers = xSemaphoreCreateMutex();
     SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS);
     static StaticQueue_t control;
@@ -180,6 +181,8 @@ void endSession() {
     Record* none = nullptr;
     xQueueSend(queue, &none, pdMS_TO_TICKS(1000));
 }
+
+const char* bootName() { return bootId; }
 
 Status status() {
     return {cardOk, files, records, (uint32_t)uxQueueMessagesWaiting(queue) + pending, dropped, errors, freeBytes};
