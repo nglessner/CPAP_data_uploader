@@ -1,5 +1,6 @@
 // Sends the card's files to a Sleep server whenever it can: on Wi-Fi, with the
-// time known, and never while therapy runs.
+// time known, and once therapy has been off for a while. Lets go of the machine
+// meanwhile, because the two share a radio.
 #pragma once
 
 #include <cstdint>

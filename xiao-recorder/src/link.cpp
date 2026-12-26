@@ -433,7 +433,7 @@ void task(void*) {
         esp_task_wdt_reset();
         logEarlierTimes();
         if (letGo()) {
-            note(wantPause ? "paused" : "waiting for the setup page");
+            note(wantPause ? "paused" : "let go of the machine to use Wi-Fi");
             delay(500);
             continue;
         }

@@ -59,10 +59,16 @@ phone hotspot or your own travel router.
 ## Sending recordings to Sleep
 
 Set `SLEEP_URL` and `SLEEP_TOKEN` in `secrets.h` and the recorder sends its card
-files to a Sleep server by itself: when Wi-Fi comes back a minute after therapy,
-and every ten minutes while it stays on. It never sends during therapy. It asks
-the server how much of each file it has and continues from there, so an upload
-that is cut short resumes, and nothing is lost where the server is out of reach.
+files to a Sleep server by itself, once therapy has been off for 15 minutes. It
+asks the server how much of each file it has and continues from there, so an
+upload that is cut short resumes, and nothing is lost where the server is out of
+reach.
+
+Wi-Fi is far too slow while the AirSense is connected, so the recorder lets go of
+it to send. A night takes about a minute and a half. After two minutes it takes
+the AirSense back and sends the rest ten minutes later. Therapy that starts in
+those two minutes is recorded from when it reconnects.
+
 The files also stay on the card. `push` in `/status` says how the last try went.
 
 The server needs a certificate from a public authority. Nothing is sent
@@ -73,6 +79,9 @@ without one.
 ```bash
 python3 host/fetch.py DIR --token-file TOKEN_FILE
 ```
+
+If it is slow, `POST /pause` first and `POST /resume` after: Wi-Fi is about a
+hundred times faster without the AirSense connected.
 
 This copies whatever is new into `DIR/raw` and builds `DIR/spool`, the layout
 cpap-relay writes. Each minute file's modification time is the true time of its

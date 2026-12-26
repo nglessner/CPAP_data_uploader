@@ -4,6 +4,7 @@
 #include <ArduinoJson.h>
 #include <dirent.h>
 #include <esp_http_client.h>
+#include <lwip/netdb.h>
 #include <sys/stat.h>
 
 #include <algorithm>
@@ -34,22 +35,49 @@ extern "C" esp_err_t esp_crt_bundle_attach(void* conf);
 namespace push {
 namespace {
 
+// While the machine is connected, Wi-Fi manages well under 1 KB/s; without it
+// about 60. So the machine is let go to send, but not until therapy has been off
+// for longer than a break at night, and never for long: a start of therapy in
+// that time is recorded late.
+constexpr uint32_t QUIET_MS = 900000;
+constexpr uint32_t REST_MS = 120000;
 constexpr uint32_t EVERY_MS = 600000;
+constexpr uint32_t FAILED_MS = 3600000;    // letting go for nothing
 constexpr int TIMEOUT_MS = 10000;
 constexpr size_t CHUNK = 32768;
 
 volatile uint32_t sent = 0, okAt = 0;
 volatile int http = 0;
 const char* volatile note = "not tried yet";
+constexpr const char* NO_SERVER = "server not found on this network";
+constexpr const char* MORE = "more to send";
 
 uint8_t* chunk;                          // in PSRAM
 std::map<std::string, uint32_t> done;    // files the server has, and their size
 char reply[128];
 size_t replyLen;
+uint32_t busyAt = 0, restAt = 0;         // therapy last seen; machine let go
 
 bool clear() {
     machine::Status m = machine::status();
-    return wifi::joined() && ntp::synced() && !m.therapy && !m.streaming;
+    if (m.therapy || m.streaming) busyAt = millis();
+    return wifi::joined() && ntp::synced() && millis() - busyAt > QUIET_MS;
+}
+
+// Asked before letting go of the machine: away from home there is no server.
+bool serverFound() {
+    std::string host = SLEEP_URL + strlen("https://");
+    host.resize(std::min(host.find_first_of(":/"), host.size()));
+    addrinfo* found = nullptr;
+    bool ok = !getaddrinfo(host.c_str(), nullptr, nullptr, &found) && found;
+    if (found) freeaddrinfo(found);
+    return ok;
+}
+
+void letGo() {
+    restAt = millis();
+    machine::rest(REST_MS);
+    while (machine::status().connected && millis() - restAt < TIMEOUT_MS) delay(100);
 }
 
 esp_err_t onEvent(esp_http_client_event_t* e) {
@@ -62,7 +90,7 @@ esp_err_t onEvent(esp_http_client_event_t* e) {
 }
 
 as11::Answer post(esp_http_client_handle_t client, const std::string& name, uint32_t offset, size_t n) {
-    if (!clear()) return {0, 0};
+    if (!clear() || millis() - restAt > REST_MS) return {0, 0};
     std::string url = SLEEP_URL "/api/recorder/" HOSTNAME "/files/" + name + "?offset=" + std::to_string(offset);
     esp_http_client_set_url(client, url.c_str());
     esp_http_client_set_post_field(client, n ? (const char*)chunk : nullptr, n);
@@ -131,39 +159,49 @@ const char* round() {
     if (!client) return "out of memory";
     esp_http_client_set_header(client, "Authorization", "Bearer " SLEEP_TOKEN);
     const char* problem = nullptr;
+    bool resting = false;
     for (auto& name : names) {
         std::string path = std::string(store::DIR) + "/" + name;
         uint32_t size = 0;
         bool sized = clear() && sizeOf(path, size);
         auto was = done.find(name);
         if (sized && was != done.end() && was->second == size) continue;
+        if (sized && !resting) {
+            if (!serverFound()) {
+                problem = NO_SERVER;
+                break;
+            }
+            letGo();
+            resting = true;
+        }
         if (!sized ||
             !as11::pushFile(
                 size, [&](uint32_t from) { return readChunk(path, from); },
                 [&](uint32_t offset, size_t n) { return post(client, name, offset, n); })) {
-            problem = clear() ? "a file could not be read or sent" : "stopped for therapy or Wi-Fi";
+            problem = !clear()                                ? "stopped for therapy or Wi-Fi"
+                      : resting && millis() - restAt > REST_MS ? MORE
+                                                               : "a file could not be read or sent";
             break;
         }
         done[name] = size;
     }
     esp_http_client_cleanup(client);
+    if (resting) machine::rest(0);
     return problem;
 }
 
 void task(void*) {
-    bool wasClear = false;
-    uint32_t triedAt = 0;
+    uint32_t triedAt = 0, wait = 0;
     for (;;) {
         delay(5000);
-        bool now = clear();
-        if (now && (!wasClear || millis() - triedAt > EVERY_MS)) {
+        if (clear() && millis() - triedAt >= wait) {
             const char* problem = round();
             note = problem ? problem : "all sent";
             if (!problem) okAt = millis();
             Serial.printf("[push] %s (HTTP %d)\n", note, http);
             triedAt = millis();
+            wait = !problem || problem == MORE || problem == NO_SERVER ? EVERY_MS : FAILED_MS;
         }
-        wasClear = now;
     }
 }
 
