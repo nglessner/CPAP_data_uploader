@@ -26,6 +26,9 @@ pio run -t upload
 
 If the port does not appear, hold **B** while plugging the board in.
 
+After changing `secrets.h`, run `pio run -t clean` first. PlatformIO does not
+notice that file and would upload the old settings.
+
 Later updates can go over Wi-Fi, while no therapy is running:
 
 ```bash
