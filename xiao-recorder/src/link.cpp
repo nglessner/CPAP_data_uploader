@@ -411,7 +411,7 @@ uint32_t once() {
         return RETRY_MS;
     note("");
     uint32_t polled = millis();
-    while (client->isConnected() && !letGo()) {
+    while (client->isConnected() && !wantPause && (therapy || !letGo())) {
         if (therapy) {
             record();
             return 0;   // a fresh session for the next one

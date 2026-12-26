@@ -171,6 +171,7 @@ bool allowed() {
         return false;
     }
     if (throughSetup()) {
+        greet = false;    // it would cut this short
         busy(PAGE_MS);
         return true;
     }
