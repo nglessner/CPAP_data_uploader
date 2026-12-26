@@ -206,7 +206,7 @@ void handlePage() {
     machine::Status m = machine::status();
     store::Status c = store::status();
     String b = "<p>";
-    b += m.paused ? "Paused" : throughSetup() ? "The AirSense is let go while you use this page" : m.connected ? "Connected to the AirSense" : "Not connected to the AirSense";
+    b += m.paused ? "Paused" : throughSetup() ? "The AirSense is let go while you use this page. Leave this network before starting therapy" : m.connected ? "Connected to the AirSense" : "Not connected to the AirSense";
     b += c.cardOk ? ". Card has " + String((uint32_t)(c.freeBytes / 1000000)) + " MB free.</p>" : ". <b>Card is not working.</b></p>";
     b += "<p>" + (joined() ? "On Wi-Fi network <b>" + escaped(WiFi.SSID()) + "</b>" : String("Not on Wi-Fi")) + ".</p>";
     b += "<h2>Add a network</h2><form method=post action=/wifi><label>Name<input name=ssid list=seen maxlength=32 "

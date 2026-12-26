@@ -42,7 +42,8 @@ Recording never needs Wi-Fi. To add a network, set `SETUP_PASSWORD` in
 - Anywhere else: about a minute after it finds no known network it opens its own,
   named `as11-xiao`. Join that with the setup password. If the page does not open
   by itself, go to `http://192.168.4.1/`. The page can take up to two minutes to
-  answer, and the recorder lets go of the AirSense while you use it.
+  answer. The recorder lets go of the AirSense until you leave that network, or for
+  two minutes after you last used the page, so finish before starting therapy.
 
 It keeps up to eight networks, across restarts and updates, and joins the
 strongest one in range. It only sees 2.4 GHz networks that announce their name,
