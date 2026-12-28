@@ -62,7 +62,8 @@ Set `SLEEP_URL` and `SLEEP_TOKEN` in `secrets.h` and the recorder sends its card
 files to a Sleep server by itself, once the AirSense has been connected with
 therapy off for 15 minutes (`quiet` in `/status`). It asks the server how much of each
 file it has and continues from there, so an upload that is cut short resumes, and
-nothing is lost where the server is out of reach.
+nothing is lost where the server is out of reach. A request without an answer is
+tried again a few times; if that fails too, the next try is an hour later.
 
 Wi-Fi is far too slow while the AirSense is connected, so the recorder lets go of
 it to send. A night takes about two minutes. After four minutes at most it takes the

@@ -43,6 +43,8 @@ constexpr uint32_t SEND_MS = 220000;       // the last request has to end within
 constexpr uint32_t EVERY_MS = 600000;
 constexpr uint32_t FAILED_MS = 3600000;    // letting go for nothing
 constexpr int TIMEOUT_MS = 10000;
+constexpr int TRIES = 3;                   // unanswered in one round: Wi-Fi can need a moment
+constexpr uint32_t AGAIN_MS = 3000;        // once the machine is let go
 constexpr size_t CHUNK = 32768;
 
 volatile uint32_t sent = 0, okAt = 0;
@@ -155,6 +157,7 @@ const char* round() {
     esp_http_client_set_header(client, "Authorization", "Bearer " SLEEP_TOKEN);
     const char* problem = nullptr;
     bool lent = false;
+    int tries = TRIES;
     outOfTime = false;
     for (auto& name : names) {
         std::string path = std::string(store::DIR) + "/" + name;
@@ -170,10 +173,18 @@ const char* round() {
             if (problem) break;
             lent = true;
         }
-        if (!sized ||
-            !as11::pushFile(
+        auto send = [&] {
+            return as11::pushFile(
                 size, [&](uint32_t from) { return readChunk(path, from); },
-                [&](uint32_t offset, size_t n) { return post(client, name, offset, n); })) {
+                [&](uint32_t offset, size_t n) { return post(client, name, offset, n); });
+        };
+        bool ok = sized && send();
+        // Starts the file over, which first asks what of it has arrived.
+        while (sized && !ok && !http && !outOfTime && clear() && --tries) {
+            delay(AGAIN_MS);
+            ok = send();
+        }
+        if (!ok) {
             problem = outOfTime  ? MORE
                       : !clear() ? "stopped for therapy or Wi-Fi"
                                  : "a file could not be read or sent";
