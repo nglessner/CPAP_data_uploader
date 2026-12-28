@@ -38,8 +38,8 @@ namespace {
 // While the machine is connected, Wi-Fi manages well under 1 KB/s; without it
 // about 60. So the machine is let go to send, but never for long: a start of
 // therapy in that time is recorded late.
-constexpr uint32_t LEND_MS = 120000;
-constexpr uint32_t SEND_MS = 100000;       // the last request has to end within LEND_MS
+constexpr uint32_t LEND_MS = 240000;       // a night is 6 to 7 MB, at about 50 KB/s
+constexpr uint32_t SEND_MS = 220000;       // the last request has to end within LEND_MS
 constexpr uint32_t EVERY_MS = 600000;
 constexpr uint32_t FAILED_MS = 3600000;    // letting go for nothing
 constexpr int TIMEOUT_MS = 10000;

@@ -65,9 +65,9 @@ file it has and continues from there, so an upload that is cut short resumes, an
 nothing is lost where the server is out of reach.
 
 Wi-Fi is far too slow while the AirSense is connected, so the recorder lets go of
-it to send. A night takes about a minute and a half. After two minutes at most it
-takes the AirSense back, and sends the rest after another 15 minutes. Therapy that
-starts in those two minutes is recorded from when it reconnects.
+it to send. A night takes about two minutes. After four minutes at most it takes the
+AirSense back, and sends the rest after another 15 minutes. Therapy that starts
+meanwhile is recorded from when it reconnects.
 
 The files also stay on the card. `push` in `/status` says how the last try went.
 
