@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="190mm" height="250mm" viewBox="0 0 190 250">
+<rect width="190" height="250" fill="white"/>
+<title>P3 stock-bag fit block and 100 mm reference · print at actual size</title>
+<style>text{font-family:sans-serif;font-size:3.6px;fill:#19354b}.l{font-weight:bold;font-size:5px}path{fill:none;stroke:#19354b;stroke-width:.25}.fold{stroke:#127969;stroke-dasharray:2 1}</style>
+<text x="10" y="10" class="l">P3   /   Pack volume before plastic</text>
+<text x="10" y="17">Actual size, 100%. Check the 100 mm line with a ruler. Cut solid, fold dashed.</text>
+<text x="10" y="23">Tape outside seams. Add padding. Any crush or new zip pressure fails the trial.</text>
+<g transform="translate(58 71)">
+<path d="M0 -35.4H74V0H109.4V48.8H74V133H0V48.8H-35.4V0H0Z"/>
+<path class="fold" d="M0 0H74V48.8H0ZM0 84.2H74"/>
+<g text-anchor="middle">
+<text x="37" y="-16">35.4 mm</text>
+<text x="37" y="20" class="l">P3  /  inert gauge</text>
+<text x="37" y="28">74 × 48.8 × 35.4 mm</text>
+<text x="37" y="36">No tail or padding included</text>
+<text x="37" y="68">35.4 mm</text>
+<text x="37" y="106">Check stock cable space</text>
+<text x="37" y="112">with dummy coil and divider.</text>
+<text x="37" y="120">No load on machine or tub.</text>
+</g></g>
+<path d="M45 221H145M45 218V224M145 218V224"/>
+<text x="95" y="216" text-anchor="middle">100 mm scale check</text>
+<text x="95" y="234" text-anchor="middle">A pass only screens gross volume. Repeat with a rigid block and full packing load.</text>
+</svg>

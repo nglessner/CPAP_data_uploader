@@ -1,0 +1,128 @@
+{
+  "date": "2026-12-28",
+  "scope": "Passive mockup only. Unedited reviewer returns follow. Round 2 briefs incorrectly attributed acceptance of an extra action to Neil. Corrected explicitly in all round 3 briefs. There is no such acceptance. Hard 100 mm exclusion including cables overrides round 1.",
+  "reviews": [
+    {
+      "round": 1,
+      "executedModel": "claude-fable-5-2",
+      "providerInstanceId": "claudeAgent",
+      "link": "[Fable · travel and handling concept challenge](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3A72c0d6e7-08cc-4744-b611-2471bb9a12c1)",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ],
+      "summary": "**Recommendation: option 4 merged with the decoupled rail — a lead-captive bedside pod.** It is the only concept that needs nothing from the two unknowns (feet, bag). This is reasoning only; nothing was measured, and the repo holds no dock geometry.\n\nAssumption: the pigtail is the one plug inserted into the machine each night, replacing the PSU plug insertion.\n\n**Packing sequence**\n- **Pack:** unplug the pigtail as you would the lead today, stow the machine as usual, coil the lead with the pod into the PSU pocket.\n- **Unpack:** machine out, brick to wall, pigtail to machine; the pod lands on the nightstand beside the machine. Step count is unchanged.\n\n**Fatal tradeoffs**\n1. **Flat tray:** it cannot lift out with the machine unless it grips the housing, so it becomes a second object and an extra step. It also depends on the unknown bag cavity, and any rim is a dam.\n2. **Quick-release pod and base:** a nightly snap is an extra step by definition. Keep the joint only for service and replacement.\n3. **Foot sled or rear bridge:** anything under only some feet tilts the machine. Carrying all feet turns it into an open H-frame, which inherits the tray's failures.\n4. **Plain inline puck:** with no placement datum it dangles behind the nightstand, loading the port and leaving the antenna low and near floor spills.\n5. **Loose rail:** a separate object is an extra step and gets left in hotels. It only survives captive on the lead.\n\n**Mechanical details**\n- **Form:** long, narrow and low with a weighted grippy base, so it sits alongside the machine when the port is near the table's back edge.\n- **Resting face:** only one stable face, because nobody will orient it. The antenna pod sits under a domed cap with no external stalk.\n- **Strain relief:** saddle clamps and bend boots at both exits, with the trunk-side tug routed through the body, not into the pigtail.\n- **Pigtail:** long enough for a relaxed S-bend to the port, short enough that the pod cannot reach the table edge. Make it a separately replaceable part.\n- **Dry and no dam:** standoff feet so a spill film passes under, cable exits below the pod, no upward-facing seams.\n\n**Kill criteria**\n- The stock bag's PSU pocket won't take the pod without kinking the lead or pressing on the screen or tub.\n- The pod ever hangs from the pigtail on a real nightstand.\n- It fails to settle pod-up on every casual placement.\n- A lead tug reaches the port harder than the bare lead does today.\n\nIf the pod is killed, fall back to a rimless open H-frame under all feet and accept one extra step."
+    },
+    {
+      "round": 1,
+      "executedModel": "gpt-6.2-sol",
+      "providerInstanceId": "codex_personal",
+      "link": "[Sol · mechanical risk and DFM concept challenge](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3A060065e4-0226-4707-afc1-0808241b9e2a)",
+      "options": [
+        {
+          "id": "reasoningEffort",
+          "value": "high"
+        }
+      ],
+      "summary": "**Lead with a low, self-supporting pod that travels with the PSU lead.** Use a loose captive keeper on the dummy lead and a broad, low base with the antenna raised inside a rounded shell. In use, the pod bears on its own pads, with slack at every plug. In transit, the shell takes contact and the stock bag padding keeps it clear of the machine. Reject this concept if placement requires a separate motion, the short pigtail cannot retain slack, or the keeper reaches a hard stop and transfers pod loads to a plug.\n\n**Rank the alternatives.** A freestanding side rail is second if it travels with the lead in the same packing motion and adds useful stability. An open sled supporting every stock foot on one plane is third, contingent on verifying foot geometry and passive retention through unpacking. A full tray is fourth. It inherits the retention problem and adds bulk, warp, and pooling risk. A rear-only bridge ranks last because it can raise one end or create a fulcrum. Use a slide with a positive stop and captive screw for pod replacement. Reject any variant that requires operating the release at bedtime.\n\n**Prototype layout.** Print the base and lid flat as separate parts. Give the base continuous perimeters and fillets at the pod mount. Use an open underside and interrupted pads so liquid can drain in either direction. Capture the dummy cable jacket inside the shell with a radiused exit and a protected slack loop. Use a small coupon to set slide and cable-capture tolerances before printing the base.\n\n**Reject on surrogate checks.** Rehearse a complete pack, unpack, and plug cycle against stock handling. Reject any extra action, forced zipper closure, new rocking or tilt, trapped liquid, taut pigtail, detectable plug movement under a pod bump, or contact with the housing, vents, hose, tub, or SD access during normal motion or bag compression. Feet and bag measurements are still required to establish fit."
+    },
+    {
+      "round": 1,
+      "executedModel": "claude-opus-5-5",
+      "providerInstanceId": "claudeAgent",
+      "link": "[Opus · independent fit and failure analysis](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3A61fd4f5e-cf1d-4a71-a0ff-078af5544d9a)",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ],
+      "summary": "**Recommendation: concept 4, changed so the puck clamps to the PSU lead at the brick end, not the machine end. Rule out 1, 2, 3 and the rail as primary concepts.**\n\nThe PSU and its lead are the only things that are always packed and always handled at bedtime, so a puck that rides on them adds no bedtime steps. Clamping near the brick means a tug or drag ends at the brick and its strain relief, not at the AirSense DC inlet. The puck should sit flat with a raised internal antenna, and use a captive non-cutting clamp with a dummy pigtail and its own strain relief.\n\n**Problems with each concept**\n- **1, flat tray:** It only counts as zero-step if the machine travels on it in the bag, which needs an unknown bag fit. Feet retention is unknown, so a hose pull can slide or tip the machine on the tray. It may cover unmapped underside openings. Getting the machine in and out of the tray adds bag friction.\n- **2, quick-release pod and base:** Two parts means a nightly pairing step or a lost pod. If the base stays on the machine, it puts load on the housing. Printed snaps lose retention over many cycles.\n- **3, foot sled or rear bridge:** Two-foot support rocks under a cantilever load. A rear bridge crowds the power and hose area, so every plug or hose motion goes into the bridge and then into the machine. It snags in the bag.\n- **Rail beside the machine:** It is a separate object, so it needs placing. That is a step, and it gets forgotten.\n- **4 as briefed:** A puck at the machine end swings on the DC plug and loads the inlet. Where it ends up depends on how the cable lies (floor, under bedding, behind furniture), so antenna height is uncontrolled. The cable–puck junction is a bending hotspot. It may not fit the bag's PSU pocket.\n\n**Hidden failure modes across all concepts:** anything that touches the machine changes its footprint and how it packs. Pulling the hose or cable turns any part touching the machine into a lever. Nothing here establishes the power source or path; I made no electrical or thermal inference.\n\n**Evidence gates, highest value first**\n1. Photos and measurements of the stock bag packed with machine, PSU and hose: which pocket holds the PSU, and how much spare volume it has.\n2. Over a full night with the puck on the floor near the brick, the recorder holds its Bluetooth connection with margin. Use the existing recorder logs; no live actions from me.\n3. PSU lead jacket diameter, the brick-end strain relief, and where Neil's hand grips when plugging in.\n4. Tug and drop test: a lead dragged off a nightstand puts no measurable load on the DC inlet.\n5. Foot geometry and a map of every vent or opening, including the underside. This only matters if 1 or 3 come back.\n6. A separate review of the power path.\n\nNone of this has been checked against hardware, and I'm making no fit claims."
+    },
+    {
+      "round": 2,
+      "executedModel": "claude-fable-5-2",
+      "providerInstanceId": "claudeAgent",
+      "link": "[Fable · P2 handling and service review](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3Ab7559990-94d3-44eb-ad8f-8bb77ff12226)",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ],
+      "summary": "**Verdict: accept P2 as a passive fit and packing gauge once 1 and 2 are done. It cannot yet show anything about added steps or stability.**\n\n1. **High: the pod is never tested with a lead.** The hood and deck have no cord exit, and the strain coupon is a separate part. A pod this light on four 9 mm pads will be steered by any USB lead. The real recorder is a USB-fed XIAO ESP32-S3, so arrival is at least two actions (set down, plug in) plus a second charger and outlet.\n   - Add a blind deck-edge notch that takes the coupon's T-tab dummy tail, with no socket or cavity opening.\n   - Specify a ballast mass; foam is not ballast.\n   - Put the tail route in the `room` scene and count the plug-in in the step comparison.\n\n2. **High: pack height is unverified.** The stack is 34 mm (6 pad + 3 deck + 25 hood) and `bag_free_xyz` is still `undef`. Measure the cable compartment with the coil in and the zip shut before printing, then set `H` from that.\n\n3. **Medium: the pads are a snag and sourcing risk.** A 9 × 6 mm cylinder is not a stock bumper, and tall stick-on feet shear off in a bag. Use recessed pockets for stock 3–4 mm bumpers; the band only needs more than 1.2 mm clearance, and this saves 2–3 mm of height.\n\n4. **Medium: hood retention depends entirely on two bands.** The 0.8 mm groove exists only on the vertical walls, and the keys are 2.4 mm with 0.4 mm play and no lead-in. If one band rolls off, the hood comes loose. Carry the groove over the bevel, roof and deck underside, or raise the keys to 5 mm or more with a chamfer.\n\n5. **Low: there is no visual or slice evidence.** `views/` is empty and `result.json` has zeroed slicer fields, so industrial design can only be judged from geometry.\n\n6. **Low: the shell is fully symmetric.** Add a deboss marking the aerial side for the two-orientation test.\n\nThe exported meshes match `dock.scad` and are watertight. I did not render anything or check the 100 mm figure against the ResMed guide."
+    },
+    {
+      "round": 2,
+      "executedModel": "gpt-6.2-sol",
+      "providerInstanceId": "codex_personal",
+      "link": "[Sol · P2 geometry and load review](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3Aef2804ab-1b18-435b-ad07-82c61ddf2d9a)",
+      "options": [
+        {
+          "id": "reasoningEffort",
+          "value": "high"
+        }
+      ],
+      "summary": "**Accept P2 for an inert fit prototype.** All five STL meshes have closed edges and match fresh OpenSCAD exports triangle for triangle. Physical fit and retention remain unverified.\n\n1. **High · Pod retention.** The shear keys locate the hood, and the two loops supply all lift retention. The nominal installed inner perimeter is about **145 mm** per loop. Specify the relaxed perimeter and allowable stretch, then test repeated fitting and inverted shaking with secured ballast. Check for band migration, hood lift, and feet peeling or shifting. [Pod geometry](/home/ngless/.t3/worktrees/CPAP_data_uploader/design-as11-travel-dock-00ec083cfd73221e/mechanical/as11/dock.scad:64)\n2. **Medium · Coupon retention.** The T-tab has 2.6 mm nominal shoulder engagement per side, but the flat cap and ungrooved bands can slide under an oblique pull. Add shallow band seats and a positive cap locator before using the coupon to evaluate axial and angled retention on the dummy tail. [Coupon geometry](/home/ngless/.t3/worktrees/CPAP_data_uploader/design-as11-travel-dock-00ec083cfd73221e/mechanical/as11/dock.scad:94)\n3. **Medium · Fit and packing.** Add a small lead-in to the square locator tips and verify the **0.4 mm per-side gap** with printed parts. Check the stock bag with its ordinary coil and zipper fully closed. The assembled pod envelope is approximately **74 × 48.8 × 35.2 mm** before padding. Confirm that unpacking takes one placement and that the layout maintains the specified 100 mm separation from the stand-in and its cable routes. The accepted arrival step and unresolved power arrangement still need to be disclosed. [Prototype criteria](/home/ngless/.t3/worktrees/CPAP_data_uploader/design-as11-travel-dock-00ec083cfd73221e/mechanical/as11/REVIEW.md:3)"
+    },
+    {
+      "round": 2,
+      "executedModel": "claude-opus-5-5",
+      "providerInstanceId": "claudeAgent",
+      "link": "[Opus · P2 failure modes and exclusion review](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3A9d5f88d1-01dc-468d-8abc-fe2afa31431a)",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ],
+      "summary": "**Verdict:** I accept P2 as a passive, inert prototype once four changes are made. Without them I would not accept it as a step toward a usable dock. I checked that `assembly`, `room` and `cord_test` render cleanly in OpenSCAD and that `sled_study` correctly refuses to export without measurements. `result.json` reports 0 layer height and 0 wall loops, so it is not real slicer evidence.\n\n**High**\n1. **No pass/fail numbers on the tests.** REVIEW.md lists drop, wear, ingress, slip, bag and pull tests but gives no limits, so nothing can fail. Set numbers before printing, for example:\n   - Drop from 1 m onto each face: the hood stays on and the bands stay in their grooves.\n   - Load the zipped bag for a fixed time.\n   - Tilt the board until the pads slip and record the angle.\n   - Pour a set volume of water over the hood; a paper indicator under the board stand-in stays dry.\n   - Pull the cord with a set force.\n   - Count actions: 0 at bedtime, 1 on arrival.\n2. **Water.** The hood-to-deck joint is a flat seam 9 mm above the table, with no drip lip. The deck is a closed plate with no drain, so water that gets in pools under the board stand-in. Add an outer skirt so the seam faces down, put the payload on 2 mm ribs, and add drain holes in the deck.\n3. **Separation only checks the pod body.** `room()` measures 140 mm from the shell alone. The 100 mm gate should cover the pod and its future cord against the AS11 body, its power supply and every cord. Also test whether a cord pull slides the light pod toward the machine, using ballast that matches the real mass.\n\n**Medium**\n4. **Retention rests on the silicone bands alone.** The locator keys have 0.4 mm of play and no detent. The band material isn't specified, so creep and roll-off over the bevel in a packed bag are untested. Add a light snap or detent as a second retainer, or make \"bands stay put after N cycles\" a hard gate.\n5. **The pads are loose.** Nothing locates or attaches them, so they will get lost in the bag. Add shallow pockets in the deck underside and choose a specific adhesive bumper.\n\n**Low**\n6. **RF test controls.** Specify uncoloured PLA or PETG with no carbon or metal fill, and remove the foam ballast for the antenna test. Set a pass threshold: a minimum signal level at a fixed distance, in both orientations.\n7. **Cord coupon.** The tab sits over the two drain holes, so it blocks them. Test cords 3.5–4.5 mm in diameter, not only the 4 mm stand-in."
+    },
+    {
+      "round": 3,
+      "executedModel": "claude-fable-5-2",
+      "providerInstanceId": "claudeAgent",
+      "link": "[Fable · P3 final travel check](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3A97c096d6-d088-444d-80f7-d50d574306c6)",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ],
+      "summary": "**Accept P3 as a passive gauge. No genuine blockers.**\n\nChecked against the 17:42 snapshot:\n- **Source consistency:** envelope 74 × 48.8 × 35.4, loop path 147.9 mm (about 12% stretch from 132) and coupon path 71.6 mm all re-derive from `dock.scad`.\n- **STLs:** fresh hood and deck exports match the saved ones vertex-for-vertex, and the sub-100 mm gap assertion fires.\n- **R2 items present:** roof band groove, +Y dimple on the antenna side, blind tail slot under the right loop, 0.4 mm pad recesses, slice result with no warnings.\n\nCaveats:\n- `check.py` would not run here (no `trimesh`), so the overlap checks are the author's, not mine.\n- `dock.scad`, `check.py` and `render.py` changed at 17:45 (antenna spacers added); `geometry.txt` and the views predate that and need regenerating.\n- I did not verify the 100 mm figure against the ResMed document.\n\nRemaining physical gates:\n1. Neil decides on the per-trip set-down; zero bedtime steps stays unproven with no power concept.\n2. Measured bag cell and 20 pack cycles.\n3. 100 mm gauge against real cable routes.\n4. Band strain, 24 h hold and drops.\n5. Tight margins to watch: 1 mm hood ledge bearing, 1.25 mm band-to-pad, 0.5 mm band-to-drain, 1.3 mm wall behind a small dimple.\n6. Tilt, water and radio tests."
+    },
+    {
+      "round": 3,
+      "executedModel": "gpt-6.2-sol",
+      "providerInstanceId": "codex_personal",
+      "link": "[Sol · P3 final tolerance check](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3A4fb3f88d-91b5-48c2-8dff-b8f4ccaa7bb6)",
+      "options": [
+        {
+          "id": "reasoningEffort",
+          "value": "high"
+        }
+      ],
+      "summary": "**P3 is ready for passive pack and stand-fit checks. Antenna protection testing needs a defined mount.** The antenna dummy floats 2 mm above the deck, beyond the support ribs, with 1.6 mm of nominal roof clearance. Secure it at the modeled height and fix the board dummy and ballast before shake and drop tests. [dock.scad](/home/ngless/.t3/worktrees/CPAP_data_uploader/design-as11-travel-dock-00ec083cfd73221e/mechanical/as11/dock.scad:102)\n\nAll five exported STLs matched fresh OpenSCAD geometry. The skirt has 0.4 mm nominal clearance per side, and the pod loops need 10.3–13.7% installed stretch across the specified tolerance. Physical gates remain printed seating, peak installation strain, retention after cycling and drops, loaded pack fit, tilt stability, dummy pull, and water ingress. Any placement decision still requires measured 100 mm clearance to moving leads and Neil’s approval of the standalone routine. [REVIEW.md](/home/ngless/.t3/worktrees/CPAP_data_uploader/design-as11-travel-dock-00ec083cfd73221e/mechanical/as11/REVIEW.md:2)"
+    },
+    {
+      "round": 3,
+      "executedModel": "claude-opus-5-5",
+      "providerInstanceId": "claudeAgent",
+      "link": "[Opus · P3 final risk check](t3-thread://v2/1e982985-2165-40d7-bfff-642ea3e50302/thread:delegated-task:command%3Amcp%3A6a3abc53-1880-4680-bc36-fa8eb9640ba6%3Adelegate-task%3Abc5736ea-a215-4296-b7f5-7a0a9ebbc84f)",
+      "options": [
+        {
+          "id": "effort",
+          "value": "high"
+        }
+      ],
+      "summary": "I accept P3 as a passive gauge. I found no blockers.\n\n**What I checked:** I re-rendered the hood, deck and room scenes from `dock.scad`, and they came out clean. The asserts hold, and the 140 mm gap is labelled as a body-only check. `check.py` would not run on this host because trimesh isn't installed, so the pass in `mockup/geometry.txt` is from an earlier run, not mine. These parts of the geometry hold up:\n- The deck rim overlaps the 45° internal stop by about 1 mm per side.\n- The bands sit 2.4 mm above the pad faces, and the pads carry the load.\n- The drains clear the bands and the bumper pockets.\n- The antenna dummy clears the hood's inner taper.\n\n**Nit:** `room()` shows the 140 mm tug tab in the placement scene. REVIEW.md says no tail in the pack or in normal placement. Drop the tab from `room()`, or label it as a test-only surrogate.\n\n**Physical tests still to pass:**\n- Silicone wear where the band wraps the square bottom edge of the deck, checked during the 50 service cycles and the 24 h hold.\n- Measured padded bag space with the cable coil in and the zip closed.\n- The 100 mm clearance measured to every real cable, PSU and moving route; an unknown route counts as a fail.\n- The 20 pack cycles, the six drops, the 15° tilt, the two water tests and the coupon pull tests.\n- The RF comparison against the bare board: at most a 3 dB median loss and at least 99% delivery.\n- Whether the extra placement on arrival and pickup on departure is acceptable. Neil hasn't decided that."
+    }
+  ],
+  "closeout": [
+    "P3 uses a remote unconnected mockup. Do not attach it to the machine or any lead.",
+    "Round 2 numerical gates, skirt, drainage, band seats, inset pads, clamp pins and dummy pull slot incorporated. Superseded empty Orca export report replaced by strict slice.",
+    "P3 review follow-up adds two adhesive surrogate spacers, separates room and room_tug scenes, checks deck-edge wear, regenerates views and mesh evidence. None of the four print solids changed. See the design brief for unresolved gates."
+  ]
+}

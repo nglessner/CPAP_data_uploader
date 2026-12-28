@@ -1,0 +1,107 @@
+{
+  "generator": "OrcaSlicer 2.5.5",
+  "units": {
+    "time": "s",
+    "length": "mm",
+    "volume": "mm3",
+    "weight": "g"
+  },
+  "summary": {
+    "time": 5457.583,
+    "prepare_time": 20.056,
+    "travel_time": 459.299,
+    "travel_distance": 54879.13,
+    "layer_count": 148,
+    "volume": 36952.316,
+    "weight": 46.9294,
+    "filament_cost": 1.41,
+    "filament_changes": 0,
+    "filaments": [
+      {
+        "id": 1,
+        "length": 15362.99,
+        "volume": 36952.316,
+        "weight": 46.9294,
+        "cost": 1.41,
+        "model": {
+          "volume": 36952.316,
+          "weight": 46.9294
+        },
+        "support": {
+          "volume": 0.0,
+          "weight": 0.0
+        },
+        "prime_tower": {
+          "volume": 0.0,
+          "weight": 0.0
+        },
+        "flush": {
+          "volume": 0.0,
+          "weight": 0.0
+        }
+      }
+    ],
+    "features": {
+      "Inner wall": {
+        "time": 1247.513,
+        "volume": 12037.814,
+        "weight": 15.288
+      },
+      "Outer wall": {
+        "time": 772.846,
+        "volume": 5988.334,
+        "weight": 7.6052
+      },
+      "Overhang wall": {
+        "time": 1.913,
+        "volume": 6.297,
+        "weight": 0.008
+      },
+      "Sparse infill": {
+        "time": 186.02,
+        "volume": 1687.521,
+        "weight": 2.1432
+      },
+      "Internal solid infill": {
+        "time": 1011.673,
+        "volume": 9943.143,
+        "weight": 12.6278
+      },
+      "Top surface": {
+        "time": 245.506,
+        "volume": 1549.106,
+        "weight": 1.9674
+      },
+      "Bottom surface": {
+        "time": 243.4,
+        "volume": 985.105,
+        "weight": 1.2511
+      },
+      "Bridge": {
+        "time": 94.144,
+        "volume": 279.634,
+        "weight": 0.3551
+      },
+      "Internal Bridge": {
+        "time": 221.523,
+        "volume": 1671.288,
+        "weight": 2.1225
+      },
+      "Gap infill": {
+        "time": 223.719,
+        "volume": 601.722,
+        "weight": 0.7642
+      },
+      "Brim": {
+        "time": 539.692,
+        "volume": 2130.192,
+        "weight": 2.7053
+      },
+      "Custom": {
+        "time": 14.401,
+        "volume": 72.158,
+        "weight": 0.0916
+      }
+    }
+  }
+}

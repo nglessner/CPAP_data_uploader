@@ -1,0 +1,37 @@
+{
+	"error_string": "Success.",
+	"export_time": 1,
+	"layer_height": 0.20000000298023224,
+	"plate_index": 0,
+	"prepare_time": 0,
+	"return_code": 0,
+	"sliced_plates": [
+		{
+			"id": 1,
+			"sliced_time": 0,
+			"sliced_time_with_cache": 0,
+			"triangle_count": 9224,
+			"warning_message": ""
+		}
+	],
+	"sparse_infill_density": 15.0,
+	"strict_mode": true,
+	"upward_compatible_machine": [
+		"Bambu Lab P1P 0.4 nozzle",
+		"Bambu Lab X1 0.4 nozzle",
+		"Bambu Lab X1 Carbon 0.4 nozzle",
+		"Bambu Lab X1E 0.4 nozzle",
+		"Bambu Lab A1 0.4 nozzle",
+		"Bambu Lab H2D 0.4 nozzle",
+		"Bambu Lab H2D Pro 0.4 nozzle",
+		"Bambu Lab H2S 0.4 nozzle",
+		"Bambu Lab P2S 0.4 nozzle",
+		"Bambu Lab H2C 0.4 nozzle",
+		"Bambu Lab X2D 0.4 nozzle",
+		"Bambu Lab A2L 0.4 nozzle",
+		"Bambu Lab H3C 0.4 nozzle",
+		"Bambu Lab P3C 0.4 nozzle"
+	],
+	"wall_loops": 3,
+	"warnings": []
+}
