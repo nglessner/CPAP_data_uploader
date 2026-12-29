@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="746" viewBox="0 0 1100 746" role="img" aria-label="Top and side views of published body box, body-only RF exclusion and remote passive pod. All cable and service sweeps unverified.">
+<defs>
+<style>text{font:18px 'Lato',sans-serif;fill:#19354b}.label{font-size:16px;letter-spacing:2px;font-weight:bold}.sub{font-size:16px}.note{fill:#a43e24;font-weight:bold}.dim{fill:none;stroke:#19354b;stroke-width:1.5;marker-start:url(#tick);marker-end:url(#tick)}.body{fill:#dce5ec;stroke:#526e82;stroke-width:2}.zone{fill:#fff0df;stroke:#c15432;stroke-width:2;stroke-dasharray:9 6}</style>
+<marker viewBox="0 0 12 12" id="tick" markerWidth="12" markerHeight="12" refX="6" refY="6" orient="auto"><path d="M6 1V11" stroke="#19354b"/></marker>
+</defs>
+<rect width="1100" height="746" rx="20" fill="#f8fafb"/>
+<text x="32" y="40" class="label">01   /   PLAN    ·    MM</text>
+<g transform="translate(344 162)">
+<rect x="-120" y="-120" width="551.28" height="406.2" rx="120" class="zone"/>
+<rect width="311.28" height="166.2" class="body"/>
+<g text-anchor="middle">
+<text x="155" y="-71" class="note">100 minimum from the body</text>
+<text x="155" y="-30" class="sub">Rear · hose, power, filter access</text>
+<text x="155" y="68" font-weight="bold">AirSense 11 + tub</text>
+<text x="155" y="95">MOCK BOUNDING BOX</text>
+<text x="155" y="121" class="sub">259.4 × 138.5</text>
+<text x="155" y="201" class="sub">Front · display and controls</text>
+<text x="-59" y="68" class="sub">SD side</text>
+<text x="372" y="68" class="sub">Tub</text>
+<path d="M325 83H412m-11 -8 11 8 -11 8" stroke="#19354b" fill="none" stroke-width="2"/>
+<path class="dim" d="M-168 135H0"/>
+<text x="-84" y="162">140 trial</text>
+</g>
+<rect x="-256.8" y="54.3" width="88.8" height="57.6" rx="10.8" fill="#234158"/>
+<path d="M-235.2 53.8V112.4 M-189.6 53.8V112.4" stroke="#26b4a2" stroke-width="7.2"/>
+<text x="-212" y="33" text-anchor="middle">P3 pod</text>
+<path d="M-252 83H-326" stroke="#db663c" stroke-width="4" stroke-dasharray="5 4"/>
+<text x="-317" y="151" class="sub">Pull test only</text>
+<text x="-317" y="174" class="sub">Tail points away</text>
+</g>
+<g transform="translate(810,98)">
+<text class="label" y="0">KEEP CLEAR</text>
+<text y="37">The shaded offset covers</text><text y="61">the body alone.</text>
+<text y="108" class="note">Unmeasured routes</text>
+<text y="139">Extend the exclusion</text><text y="163">100 mm around all leads,</text><text y="187">peripherals and PSU.</text>
+<text y="230">Include motion, handling</text><text y="254">and measurement error.</text><text y="278">Keep tub, hose and filter</text><text y="302">paths clear independently.</text>
+</g>
+<path d="M32 477H1068" stroke="#bbcad3"/>
+<text x="32" y="517" class="label">02   /   ELEVATION    ·    LOOKING FROM FRONT</text>
+<rect x="224" y="545" width="551.28" height="128" fill="#fff0df"/>
+<path d="M224 545V673M775.28 545V673" stroke="#c15432" stroke-width="2" stroke-dasharray="9 6"/>
+<rect x="344" y="559.6" width="311.28" height="113.4" class="body"/>
+<text x="500" y="612" text-anchor="middle">Published height 94.5</text>
+<text x="500" y="639" text-anchor="middle" class="sub">Stock support plane preserved</text>
+<path d="M87.2 667V636L92 631H171L176 636V667Z" fill="#234158"/>
+<path d="M98 667V673M165 667V673" stroke="#19354b" stroke-width="11"/>
+<path d="M108.8 630.5V670M154.4 630.5V670" stroke="#26b4a2" stroke-width="7.2"/>
+<text x="130" y="610" text-anchor="middle">35.4</text>
+<path class="dim" d="M176 612H344"/><text x="260" y="596" text-anchor="middle">140</text>
+<path d="M32 674H1068" stroke="#526e82" stroke-width="2"/>
+<text x="810" y="574" class="note">No support under CPAP</text>
+<text x="810" y="606">No connection or port load.</text><text x="810" y="632">No foot geometry implied.</text>
+<text x="32" y="718" class="sub">Schematic only   /   Flat, stable, dry surface   /   Side labels identify access areas, not feature coordinates.</text>
+</svg>

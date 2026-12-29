@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="610" viewBox="0 0 1220 610" role="img" aria-labelledby="name desc">
+<title id="name">P4-D plan and side elevation in millimetres</title>
+<desc id="desc">Dry-side locating lip, hose boundary, wet end trim and service bay. The side view shows 18 mm of lift. No factory feet are assumed.</desc>
+<rect width="1220" height="610" rx="20" fill="#f1f5f7"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#19364c" font-size="18">
+<g font-size="16" font-weight="bold" letter-spacing="1">
+<text x="41" y="42">01   /   PLAN · REAR AT TOP</text>
+<text x="805" y="42">02   /   SIDE · REAR AT RIGHT</text>
+</g>
+<g transform="translate(382 292) scale(2.42)" stroke-width=".85">
+<rect x="-134.2" y="-74" width="250" height="148" rx="19" stroke="#17334c" fill="#dae5eb"/>
+<rect x="-134.2" y="-50" width="3" height="100" rx="1.15" fill="#123653"/>
+<rect x="-108.35" y="-67" width="79.7" height="126.35" rx="4" stroke="#137d7e" fill="#bbdfdc"/>
+<rect x="-98.5" y="-26" width="60" height="45" rx="2" fill="#1b7176"/>
+<rect x="-106" y="-63.6" width="32" height="16" rx="1.5" fill="#1b7176"/>
+<rect x="-69.95" y="-63.35" width="18.9" height="21.7" rx="2" fill="#274259"/>
+<rect x="-68.1" y="-71.85" width="15.2" height="8.5" rx="1" fill="#66899f"/>
+<rect x="-47.5" y="-55.6" width="15" height="4" rx="1" fill="#e16e39"/>
+<rect x="-43.5" y="-73" width="7" height="21" rx="1" fill="#e16e39"/>
+<rect x="-99.5" y="31" width="62" height="16" rx="2" fill="#f2ba53"/>
+<g stroke="#738a9b" fill="none" stroke-dasharray="2 1">
+<circle cx="-120" cy="-54" r="9"/><circle cx="96" cy="-54" r="9"/>
+<circle cx="-120" cy="54" r="9"/><circle cx="96" cy="54" r="9"/>
+<path d="M110.8 -58V58"/>
+</g>
+<rect x="-129.7" y="-69.25" width="259.4" height="138.5" stroke="#be532c" fill="none" stroke-dasharray="3 2"/>
+<path d="M-26 -76V76" stroke="#b1264c" stroke-width="1.5"/>
+<path d="M-134.2 -80v-12 M115.8 -80v-12 M-134.2 -86H-21 M3 -86H115.8 M136 -74h12 M136 74h12 M142 -74V-11 M142 11V74" stroke="#274259" stroke-width=".6" fill="none"/>
+</g>
+<g text-anchor="middle">
+<text x="360" y="90">250</text><text x="726" y="298">148</text>
+<text x="216" y="276" fill="white">Board</text><text x="216" y="301" fill="white">60 × 45</text>
+<text x="216" y="392" font-size="16">62 × 16 foil</text>
+<text x="489" y="188" fill="#b1264c">← Trial hose boundary</text>
+<text x="489" y="262" font-weight="bold">Hose and tub end</text>
+<text x="489" y="292">PETG only</text>
+<text x="489" y="360">5 mm trim option →</text>
+</g>
+<g transform="translate(989 349) scale(2.18)">
+<rect x="-69.25" y="-110.5" width="138.5" height="94.5" fill="#e6e8e9" stroke="#be532c" stroke-width="1" stroke-dasharray="3 2"/>
+<path d="M-74 -14.65 L-72.65 -16H72.65L74 -14.65V-3.3L70.7 0H-70.7L-74 -3.3Z" fill="#203d55"/>
+<path d="M-68 0H-48V2H-68Z M48 0H68V2H48Z" fill="#162836"/>
+<path d="M-87 2H87" stroke="#19364c" stroke-width=".8"/>
+</g>
+<g text-anchor="middle"><text x="989" y="178">AirSense 11</text><text x="989" y="207" font-weight="bold">138.5 D × 94.5 H</text><text x="989" y="248">Box only</text>
+<text x="989" y="339" fill="white">16 body + 2 feet</text>
+<text x="989" y="391" font-weight="bold">18 mm lift · 112.5 total</text></g>
+<path stroke="#8ca3b1" d="M800 423H1180"/>
+<text x="806" y="458" font-weight="bold">Unmeasured fit</text>
+<text x="806" y="490">13.9 mm wet-end overhang</text>
+<text x="806" y="519">4.75 mm ledge front and back</text>
+<text x="806" y="548">Factory foot locations unknown</text>
+<text x="806" y="577">All dimensions in mm</text>
+<path d="M42 520h42" stroke="#be532c" stroke-dasharray="8 4" stroke-width="3"/>
+<text x="99" y="526">Published box with tub · 259.4 × 138.5 · illustrative placement</text>
+<circle cx="63" cy="563" r="10" stroke="#738a9b" stroke-dasharray="4 3" fill="none" stroke-width="2"/>
+<text x="99" y="570">Tray pads underneath · Ø18 · dry lip rises 5.5 mm</text>
+</g></svg>

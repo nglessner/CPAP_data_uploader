@@ -1,0 +1,86 @@
+{
+  "deck": {
+    "generator": "OrcaSlicer 2.5.5",
+    "printer": "P1S 0.4 mm",
+    "filament": "Generic PETG",
+    "support": "normal(auto), 35 degrees, bed only",
+    "brim": "outer 2 mm",
+    "result": {
+      "strict_mode": true,
+      "return_code": 0,
+      "warnings": [],
+      "sliced_plates": [
+        {
+          "id": 1,
+          "sliced_time": 9,
+          "sliced_time_with_cache": 7,
+          "triangle_count": 18038,
+          "warning_message": ""
+        }
+      ],
+      "layer_height": 0.20000000298023224,
+      "sparse_infill_density": 15.0,
+      "wall_loops": 3
+    },
+    "grams": 231.4165,
+    "seconds": 20160.697,
+    "layers": 144,
+    "support_grams": 50.487
+  },
+  "cassette": {
+    "generator": "OrcaSlicer 2.5.5",
+    "printer": "P1S 0.4 mm",
+    "filament": "Generic PETG",
+    "support": "normal(auto), 35 degrees",
+    "brim": "auto",
+    "result": {
+      "strict_mode": true,
+      "return_code": 0,
+      "warnings": [],
+      "sliced_plates": [
+        {
+          "id": 1,
+          "sliced_time": 0,
+          "sliced_time_with_cache": 0,
+          "triangle_count": 11848,
+          "warning_message": ""
+        }
+      ],
+      "layer_height": 0.20000000298023224,
+      "sparse_infill_density": 15.0,
+      "wall_loops": 3
+    },
+    "grams": 30.6649,
+    "seconds": 3247.335,
+    "layers": 82,
+    "support_grams": 0.7095
+  },
+  "pull": {
+    "generator": "OrcaSlicer 2.5.5",
+    "printer": "P1S 0.4 mm",
+    "filament": "Generic PETG",
+    "support": "off",
+    "brim": "auto",
+    "result": {
+      "strict_mode": true,
+      "return_code": 0,
+      "warnings": [],
+      "sliced_plates": [
+        {
+          "id": 1,
+          "sliced_time": 0,
+          "sliced_time_with_cache": 0,
+          "triangle_count": 796,
+          "warning_message": ""
+        }
+      ],
+      "layer_height": 0.20000000298023224,
+      "sparse_infill_density": 15.0,
+      "wall_loops": 3
+    },
+    "grams": 0.8614,
+    "seconds": 362.097,
+    "layers": 30,
+    "support_grams": 0.0
+  }
+}

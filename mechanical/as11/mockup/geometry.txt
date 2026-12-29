@@ -1,0 +1,12 @@
+hood    1 bodies, 22314.05 mm³, 3572 triangles
+deck    1 bodies, 11502.16 mm³, 3308 triangles
+clamp   1 bodies,  8966.06 mm³, 1492 triangles
+cover   1 bodies,  2835.41 mm³, 852 triangles
+plate   4 bodies, 45617.69 mm³, 9224 triangles
+Envelope [74.  48.8 35.4]
+21 pairs checked, none above 0.001 mm³
+Envelope [196.   48.8  35.4]
+28 pairs checked, none above 0.001 mm³
+Envelope [160.   26.8  13.8]
+6 pairs checked, none above 0.001 mm³
+Unknown sled and sub-100 mm body gap both rejected

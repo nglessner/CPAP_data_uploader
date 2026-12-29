@@ -1,0 +1,4 @@
+cadquery==2.8.0
+trimesh==5.2.6
+manifold3d==4.0.0
+reportlab==5.2.0

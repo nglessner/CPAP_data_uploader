@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="574" viewBox="0 0 1100 574" role="img" aria-label="Dimensioned P3 pod plan, side section and retention dimensions">
+<defs>
+<style>text{font:18px 'Lato',sans-serif;fill:#19354b}.label{font-size:16px;letter-spacing:2px;font-weight:bold}.sm{font-size:16px}.dim{fill:none;stroke:#19354b;stroke-width:1.5;marker-start:url(#tick);marker-end:url(#tick)}</style>
+<marker viewBox="0 0 12 12" id="tick" markerWidth="12" markerHeight="12" refX="6" refY="6" orient="auto"><path d="M6 1V11" stroke="#19354b"/></marker>
+</defs>
+<rect width="1100" height="574" rx="20" fill="#f4f8fa"/>
+<text x="38" y="42" class="label">03   /   TOP   ·   ROOF REMOVED</text>
+<text x="584" y="42" class="label">04   /   SIDE   ·   SCHEMATIC SECTION</text>
+<g transform="translate(58 134)">
+<rect width="407" height="264" rx="49.5" fill="#234158"/>
+<rect x="16.5" y="16.5" width="374" height="231" rx="33" fill="#bcdbde"/>
+<path d="M99 -2V266 M308 -2V266" stroke="#1e998c" stroke-width="33" opacity=".55"/>
+<g stroke="#386075" stroke-width="16.5"><path d="M126.5 38.5h.1m76.9 0h.1m76.9 0h.1M126.5 225.5h.1m76.9 0h.1m76.9 0h.1" stroke-linecap="round"/></g>
+<rect x="132" y="71.5" width="143" height="143" fill="#f4be6e" rx="2"/>
+<rect x="90.75" y="41.25" width="225.5" height="5.5" fill="#c1512e"/>
+<g text-anchor="middle">
+<path d="M0 -41H407" class="dim"/><text x="203.5" y="-53">74</text>
+<text x="204" y="137">Payload</text><text x="204" y="164">26 × 26</text>
+<path d="M99 304H308" class="dim"/><text x="203.5" y="333">38 centres</text>
+<path d="M445 -2V266" class="dim"/><text transform="translate(471 132) rotate(-90)">48.8 over bands</text>
+</g></g>
+<g transform="translate(612 335) scale(7 -7)">
+<path d="M0 5.2V30.8L4 34.8H44L48 30.8V5.2H45.4V7.8H43.4L45.4 9.8V29.72L42.72 32.4H5.28L2.6 29.72V9.8L4.6 7.8H2.6V5.2Z" fill="#234158"/>
+<rect x="3" width="42" y="3.6" height="4.2" fill="#548b97"/>
+<path d="M4.25 0H13.75V3.6H4.25ZM34.25 0H43.75V3.6H34.25Z" fill="#1b3040"/>
+<rect x="15" y="7.8" width="22" height="2" fill="#548b97"/>
+<rect x="13" y="9.8" width="26" height="18" fill="#f4be6e"/>
+<rect x="7.5" y="9.8" width="1" height="21" fill="#c1512e"/>
+<path d="M3 3.6L.8 5.2V30.8L4.2 34.2H43.8L47.2 30.8V5.2L45 3.6Z" stroke="#20a591" stroke-width="1.2" fill="none" opacity=".5"/>
+</g>
+<path d="M589 336H974" stroke="#628095" stroke-width="2"/>
+<path d="M990 87V335" class="dim"/>
+<text transform="translate(1024 211) rotate(-90)" text-anchor="middle">35.4 overall</text>
+<text x="794" y="197" text-anchor="middle">18 high</text>
+<path d="M612 374H948" class="dim"/><text x="780" y="400" text-anchor="middle">48 hard shell</text>
+<text x="585" y="444">Deck 7.8 above table   ·   ribs +2</text>
+<text x="585" y="474">Skirt edge 5.2   ·   band underside 2.4</text>
+<path d="M38 505H1060" stroke="#bbcad3"/>
+<rect x="38" y="529" width="16" height="16" fill="#c1512e"/><text x="64" y="543" class="sm">41 × 1 × 21 foil reserve</text>
+<rect x="277" y="529" width="16" height="16" fill="#f4be6e"/><text x="303" y="543" class="sm">Dummy volume only</text>
+<rect x="524" y="529" width="16" height="16" fill="#20a591"/><text x="550" y="543" class="sm">6 × 1.2 loop</text>
+<text x="706" y="543" class="sm">Projected elements combined   /   mm</text>
+</svg>
