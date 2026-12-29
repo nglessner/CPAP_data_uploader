@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AirSense 11 · Low-profile plate study</title>
+<style>
+  :root { color-scheme: light dark; --fg:#222; --muted:#666; --accent:#0b6; --code-bg:rgba(127,127,127,0.12); --border:rgba(127,127,127,0.35); }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6e6e6; --muted:#9aa0a6; } }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         color: var(--fg); max-width: 46rem; margin: 2.5rem auto; padding: 0 1rem;
+         line-height: 1.55; }
+  h1 { font-size: 1.6rem; margin: 0 0 0.25rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
+  h3 { font-size: 1.05rem; margin-top: 1.5rem; }
+  p.meta { color: var(--muted); margin: 0 0 1.5rem; font-size: 0.9rem; }
+  code { background: var(--code-bg); padding: 0.1em 0.35em; border-radius: 3px;
+         font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.95em; }
+  pre { background: var(--code-bg); padding: 0.9rem 1rem; border-radius: 6px;
+        overflow-x: auto; font-size: 0.9rem; line-height: 1.45; }
+  pre code { background: transparent; padding: 0; }
+  blockquote { border-left: 3px solid var(--accent); padding: 0.1rem 1rem;
+               margin: 1rem 0; color: var(--muted); }
+  table { border-collapse: collapse; margin: 1rem 0; }
+  th, td { border: 1px solid var(--border); padding: 0.4rem 0.7rem; text-align: left; }
+  th { background: var(--code-bg); }
+  ul, ol { padding-left: 1.4rem; }
+  li { margin: 0.2rem 0; }
+  a { color: var(--accent); }
+  hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
+
+body{max-width:53rem;font-family:system-ui,sans-serif;line-height:1.55}
+h1{font-size:clamp(1.65rem,4vw,2.35rem);letter-spacing:-.04em;line-height:1.15}
+h2{letter-spacing:-.02em;font-size:1.38rem;margin-bottom:.5rem}
+section{border-left:4px solid var(--accent);padding-left:1rem}
+.lead{font-size:1.14rem;line-height:1.5}
+.note,.label span{font-size:.88rem;color:var(--muted)}
+.chart{display:grid;grid-template-columns:12rem 1fr 5.6rem;align-items:center;gap:.8rem;font-size:.96rem}
+.label span{display:block}
+.track{background:#73889024;border-radius:4px;overflow:hidden}
+.track>div{height:1.3rem;background:#728ba7}
+.track:nth-last-child(2)>div{background:#119e88}
+.warning{padding:1rem;background:#d987201b;border-left:4px solid #d58a25}
+.scroll{overflow:auto}th,td{vertical-align:top;font-size:.95rem}td:first-child{white-space:nowrap}
+.best{background:#12987518}
+@media(prefers-color-scheme:light){:root{--accent:#006a62;--fg:#1b3445;--muted:#526475}}
+@media(max-width:550px){.chart{font-size:.82rem;grid-template-columns:7rem 1fr 4.3rem;gap:.45rem}.label span{font-size:.76rem}body{margin-top:1.2rem}}
+</style>
+</head>
+<body>
+<h1>AirSense 11 · Low-profile plate study</h1>
+<p class="meta">2026-12-28 &middot; P4 feasibility · no build release</p>
+
+<p class="lead"><b>Keep the flat landing surface and add depth underneath.</b> Start with a 16 mm body and 2 mm effective pad height. That puts every machine foot on the same 18 mm plane. This is a trial target for an inert packing block. The bag, device and cable clearances remain unverified.</p>
+<section><h2>What the P1S actually printed</h2>
+<p><b>“Res Med Cpap tray.”</b> · June 5, 2026 · 8:31–11:05 pm CDT<br>Home Assistant recorded the P1S task name, followed four seconds later by its profile name, “0.2mm layer, 3 walls, 10% infill”. This continuous run reached layer 48, 100% and FINISH. The printer reported 100.59 g / 33.72 m, black Generic PLA in AMS 1 slot 1 on textured PEI.</p>
+<p><strong>High-confidence match.</strong> <a href="https://makerworld.com/en/models/801107-res-med-cpap-tray#profileId-741110">alanl11’s MakerWorld model 801107, profile 741110</a> matches both names. Its <a href="https://makerworld.com/api/v1/design-service/design/801107">P1S-specific listing</a> gives exactly 33.72 m. The current estimate of 103 g differs from the recorded 100.59 g. No original job file was recovered, so file identity remains unverified.</p>
+<p>The maker’s photographs and preview show a broad flat deck, a lip along three sides, an open short end and four applied pads underneath. The tray is a useful handling reference. The new dock should use independent geometry. No mesh or images were imported into this study.</p>
+<p><b>48 × 0.2 = 9.6 mm nominal print height</b> assuming uniform layers. That includes the raised edge and excludes separately applied feet. It cannot establish deck thickness, tabletop-to-machine lift or how much higher the replacement will sit.</p></section>
+
+<h2>Where the height goes</h2>
+<p>These are local enclosure heights before anti-skid feet. The support plane can sit lower if the tall parts clear the body and all access paths.</p>
+<div class="chart"><div class="label"><b>Rev A enclosure</b><span>Lever terminals</span></div><div class="track"><div style="width:100.000%"></div></div><b>22.1 mm</b><div class="label"><b>Flat inlet + direct wires</b><span>Power selector</span></div><div class="track"><div style="width:83.032%"></div></div><b>18.35 mm</b><div class="label"><b>Low selector</b><span>Test loop</span></div><div class="track"><div style="width:69.457%"></div></div><b>15.35 mm</b><div class="label"><b>Flush test point</b><span>Flat socket</span></div><div class="track"><div style="width:66.063%"></div></div><b>14.6 mm</b></div>
+<p class="note">Calculated from the 69 component envelopes in the <a href="http://f25:1234/opt/iot/as11-can-box/docs/final-rev-a-design.html">Rev A design</a>. Each row keeps the previous changes. Revised rows are packing estimates only.</p>
+<ul>
+<li><b>Board stack.</b> Floor 2 + board stand-off 3 + board 1.6 + tallest part + clearance 0.75 + roof 2 mm. Removing lever blocks exposes the 9 mm JP1 power selector, then the 6 mm TP4 test loop, then the 4.5 mm L1 inductor. Retain power-source isolation and test access in any lower-profile revision.</li>
+<li><b>Inlet.</b> The measured socket is 18.9 mm wide, 10 mm thick over the ridges and 31 mm to the end of the relief, plus projecting metal. A separate pocket at 2 + 0.3 + 10 + 0.3 + 2 gives 14.6 mm. This assumes the unmeasured relief fits. Reserve room for the mating plug, hand and gentle wire bends. The socket must sit beside the board for this calculation.</li>
+<li><b>First trial.</b> A 16 mm body leaves 1.4 mm over the horizontal socket estimate and 0.65 mm over the board estimate with the selector lowered and test loop retained. These margins exclude any added reinforcement, bow or manufacturing error. The 2 mm pad assumption is the exposed height after recess and compression. A raised edge would add to packed height. Verify the full stack, plug withdrawal, roof deflection and bag closure before freezing the thickness.</li></ul>
+<h2>Mechanical layout to test</h2>
+<p>Keep the reservoir end open for tub removal. Use interrupted edge guides only where clearance is measured. Preserve a path for spills to leave on the wet side, away from cables. Avoid a continuous dam on the service edge. If broad spill collection is wanted, test a separate removable wet-side insert without a route into the electronics. The plate should stay in the bag without bearing on a connected pigtail.</p>
+<p>Keep equal-height supports under every factory foot. Put the wet side over drained, passive PETG with no electronics, fastener holes into the dry pocket or shared hollow passages. Use a continuous roof over the separate dry compartment. A print is not a water seal. Keep USB-C, microSD, the horizontal inlet and a slack captive dummy tail on the rear service edge. The current case has opposite-end exits and needs new routing. The shell must react insertion and tug forces independently of wire joints. Direct soldering saves height but complicates service and demands strain relief.</p>
+<p>Reserve a long plastic pocket at the dry perimeter for a proven 2.4 GHz internal antenna. Use the length for placement and orientation trials, without stretching an element or assuming longer gives better range. Compare the two ends and both orientations with an independent AP, the intended board, dummy cable routes and an inert machine envelope. Keep the antenna protected in transit. No detachable stalk in the initial study.</p>
+<h2>Controller choice</h2>
+<p>Sol’s independent cost winner for a new board is the C3. My first prototype choice is the S3 with 8 MB PSRAM. Both have a classic CAN controller and USB programming. Both still need a CAN transceiver. MicroSD can use SPI. The C3 requires a GPIO audit, single-core scheduling changes and a different storage queue.</p>
+<div class="scroll"><table><thead><tr><th>Wi-Fi module</th><th>Qty 1 USD</th><th>What changes</th></tr></thead><tbody>
+<tr><td><a href="https://www.mouser.com/en/c/?q=ESP32-C3-WROOM-02-N4">C3-WROOM-02-N4</a></td><td>3.64</td><td>PCB antenna, 4 MB flash, no PSRAM. Cheapest edge-pad option here.</td></tr>
+<tr><td><a href="https://www.mouser.com/en/c/?q=esp32c3">C3-WROOM-02U-N4</a></td><td>3.71</td><td>Connector for a cabled internal antenna. Same memory tradeoff.</td></tr>
+<tr class="best"><td><a href="https://www.mouser.com/en/c/?q=ESP32-S3-WROOM-1U-N8">S3-WROOM-1U-N8R8</a></td><td>6.32</td><td>Connector, 8 MB flash and 8 MB PSRAM. Matches the recorder’s current memory sizes. Verify the final partition plan.</td></tr>
+<tr><td><a href="https://www.mouser.com/en/ProductDetail/356-ESP32S3WRM1N16R8">S3-WROOM-1-N16R8</a></td><td>6.72</td><td>Rev A baseline. PCB antenna fixes the antenna position on the board.</td></tr>
+<tr><td><a href="https://www.mouser.com/en/ProductDetail/Espressif-Systems/ESP32-S3-WROOM-1U-N16R8?qs=Li%252BoUPsLEns6V0Pr5KRJtw%3D%3D">S3-WROOM-1U-N16R8</a></td><td>6.90</td><td>Retains Rev A flash and PSRAM capacities and allows a perimeter antenna.</td></tr>
+</tbody></table></div>
+<p class="note">Indicative US distributor prices checked Dec 28, 2026. Antenna, assembly, passives, tax, freight and any tariff excluded. Check <a href="https://documentation.espressif.com/esp32-c3-wroom-02_datasheet_en.pdf">C3</a> and <a href="https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf">S3</a> package, flash and RF options before layout. All alternatives must be practical to assemble with the available bench tools.</p>
+<p><b>Why $2.61 matters less on one board.</b> A working microSD handles Wi-Fi downtime on either chip. For card failure the current store.cpp uses PSRAM for 20,000 pointers (80,000 bytes) plus the actual records. The CAN replacement need not retain the BLE receive buffer, but losing the card-failure buffer is a separate decision. Benchmark queue pressure and dropped samples on synthetic traffic before choosing C3. The S3 only preserves memory capacity. A new CAN recorder still needs validation.</p>
+<p>Other options checked by Sol include the <a href="https://documentation.espressif.com/esp32-s2-mini-2_esp32-s2-mini-2u_datasheet_en.pdf">S2-MINI-2-N4R2</a> with 2 MB PSRAM and more demanding assembly, the <a href="https://documentation.espressif.com/esp32-c6-wroom-1_wroom-1u_datasheet_en.pdf">C6</a> with Wi-Fi 6 but no PSRAM, and <a href="https://www.adafruit.com/product/6087">Pico 2 W</a> with additional CAN hardware in the compared design. None simplifies this first build enough to outweigh the port.</p>
+<h2>Power and safety boundary</h2>
+<p>Rev A already budgets a direct 24 V to 3.3 V buck for the recorder, plus a separate 5 V USB to 3.3 V bench source. There is no identified need for an intermediate always-on 5 V rail. The <a href="https://www.ti.com/product/SN65HVD235">existing CAN transceiver</a> runs at 3.3 V. Direct pass-through still includes connector and conductor failure modes. A fault on the tap could pull down the supply.</p>
+<p><a href="https://document.resmed.com/en-us/documents/products/machine/airsense-11/user-guide/398291_airsense-11_user-guide_amer_multi.pdf#page=26">ResMed’s Americas guide, p. 23</a> lists 24 V, 2.71 A DC output and typical/peak consumption of 56.1 W / 73.2 W alongside VA figures. Neither figure measures available DC reserve. Characterize the separate recorder on a bench across storage writes, Wi-Fi startup, retries and simultaneous loads. Evaluate voltage drops, heating and faults on an isolated dummy-load fixture. These checks cannot establish actual worst-case machine demand or therapy compatibility.</p>
+<p class="warning"><b>Passive study only.</b> A radio under the machine conflicts with the <a href="https://document.resmed.com/en-us/documents/products/machine/airsense-11/user-guide/398291_airsense-11_user-guide_amer_multi.pdf#page=27">100 mm separation guidance including cables</a>. Follow the approved accessory, dry, level and unblocked placement requirements. The CAN stream may require active requests. No live connection, clinical use, power headroom, waterproofing or RF performance is assumed.</p>
+
+
+</body>
+</html>
