@@ -3,8 +3,8 @@
     "generator": "OrcaSlicer 2.5.5",
     "printer": "P1S 0.4 mm",
     "filament": "Generic PETG",
-    "support": "off",
-    "brim": "auto",
+    "support": "normal(auto), 35 degrees, bed only",
+    "brim": "outer 2 mm",
     "result": {
       "strict_mode": true,
       "return_code": 0,
@@ -12,9 +12,9 @@
       "sliced_plates": [
         {
           "id": 1,
-          "sliced_time": 0,
-          "sliced_time_with_cache": 0,
-          "triangle_count": 10800,
+          "sliced_time": 9,
+          "sliced_time_with_cache": 7,
+          "triangle_count": 18038,
           "warning_message": ""
         }
       ],
@@ -22,10 +22,10 @@
       "sparse_infill_density": 15.0,
       "wall_loops": 3
     },
-    "grams": 171.9072,
-    "seconds": 14410.409,
-    "layers": 80,
-    "support_grams": 0.0
+    "grams": 231.4165,
+    "seconds": 20160.697,
+    "layers": 144,
+    "support_grams": 50.487
   },
   "cassette": {
     "generator": "OrcaSlicer 2.5.5",
@@ -42,7 +42,7 @@
           "id": 1,
           "sliced_time": 0,
           "sliced_time_with_cache": 0,
-          "triangle_count": 11886,
+          "triangle_count": 11848,
           "warning_message": ""
         }
       ],
@@ -50,10 +50,10 @@
       "sparse_infill_density": 15.0,
       "wall_loops": 3
     },
-    "grams": 42.3901,
-    "seconds": 4073.625,
+    "grams": 30.6649,
+    "seconds": 3247.335,
     "layers": 82,
-    "support_grams": 0.7625
+    "support_grams": 0.7095
   },
   "pull": {
     "generator": "OrcaSlicer 2.5.5",

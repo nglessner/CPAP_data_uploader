@@ -10,6 +10,7 @@ python verify.py "$work" | tee mockup/geometry.txt
 python template.py
 python proxy.py "$work"
 blender -b -t 14 --python-exit-code 1 -P "$PWD/render.py" -- "$work"
-blender -b -t 14 --python-exit-code 1 -P "$PWD/connected.py" -- "$work"
+blender -b -t 14 --python-exit-code 1 -P "$PWD/connected.py" -- "$work" | tee "$work/cable.log"
+grep "P4-D rear model X" "$work/cable.log" > mockup/hose-check.txt
 (cd mockup && sha256sum *.step *.stl *.pdf >SHA256SUMS)
-echo 'Repeat slicing after geometry changes. The reference drawings and slice results describe P4-C only.'
+echo 'Repeat slicing after geometry changes. The reference drawings, trim test and slices describe the original P4-D only.'

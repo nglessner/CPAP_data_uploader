@@ -96,6 +96,7 @@ for row in range(4):
         block((x,70.97,z),(6.63,.38,2.7),.18,'374353')
         block((x,71.23,z+1.16),(6.9,.93,1),.44,'f0f1f2')
 # Rear outlet, soft cuff, release pads and continuous ribbed hose.
+hose_start=set(bpy.data.objects)
 hx,hz=-3,70
 sleeve(hx,hz,[(68,20),(69.8,20),(70,19.7),(70.3,17)],'9aa5b1')
 sleeve(hx,hz,[(70,17),(73,17),(73.3,16),(78,16)],'555f6b')
@@ -119,9 +120,11 @@ for i,p in enumerate(hose):
     radii.append(9.1+1.42*exp(2.5*(cos(2*pi*dist/4.7)-1)))
 sweep('Corrugated tubing',hose,radii,'8696a7',56)
 # Machine-side socket and straight vertical plug, estimates only.
+hose_parts=set(bpy.data.objects)-hose_start
 px,pz=-34,36
 sleeve(px,pz,[(68,(8,12)),(70,(8,12)),(70.7,(7.7,11.7))],'808793')
 sleeve(px,pz,[(70.6,(7,11)),(72,(7,11))],'1e2530')
+cable_start=set(bpy.data.objects)
 def plug(x,z,y,vertical):
     def oval(w,h): return (h,w) if vertical else (w,h)
     sleeve(x,z,[(y,oval(9,5)),(y+1,oval(9.5,5.4)),(y+3,oval(9.55,5.5)),
@@ -133,21 +136,31 @@ def plug(x,z,y,vertical):
         r=4.18-n*.128
         sleeve(x,z,[(y+24.4+n*1.85,r),(y+25.2+n*1.85,r)],'202630')
 plug(px,pz,72,True)
-plug(-11,7.8,72,False)
-# Plate strain relief at exact P4-C exit centre. Its T gauge is hidden for this view.
-sleeve(9,7.6,[(65.8,2.65),(74,2.65),(74.3,3.5),(76.2,3.5),(87,3.05),(87.5,2.8)],'343b46')
+plug(-60.5,7.8,72,False)
+# Plate strain relief at exact P4-D exit centre. Its T gauge is hidden for this view.
+sleeve(-40,7.6,[(65.8,2.65),(74,2.65),(74.3,3.5),(76.2,3.5),(87,3.05),(87.5,2.8)],'343b46')
 for y in [78,80,82,84]:
-    sleeve(9,7.6,[(y,3.55),(y+.86,3.55)],'1f2936')
-# A return bend over the incoming lead. Clearances are visual hypotheses only.
-loop=path([[(9,87,7.6),(9,113,7.6),(9,137,7.6),(-12.5,137,21.8)],
-           [(-12.5,137,21.8),(-24.4,137,29.66),(-34,125,36),(-34,104,36)]])
+    sleeve(-40,7.6,[(y,3.55),(y+.86,3.55)],'1f2936')
+# Semicircle in the plane of the two straight tails, assumed relaxed.
+loop=[(-40,87,7.6),(-40,104,7.6)]
+radius=(3**2+14.2**2)**.5
+loop.extend((-37-3*cos(pi*i/100),111+radius*sin(pi*i/100),21.8-14.2*cos(pi*i/100)) for i in range(101))
+loop.append((-34,104,36))
 jumper=sweep('Illustrative power and CAN jumper',loop,[2.63]*len(loop),orange)
-lead=path([[(-11,104,7.8),(-11,142,7.8),(-13,170,.65),(35,198,.65)],
-           [(35,198,.65),(83,226,.65),(156,226,.65),(335,254,.65)]])
+lead=path([[(-60.5,104,7.8),(-60.5,140,7.8),(-71,164,.65),(-115,178,.65)],
+           [(-115,178,.65),(-159,192,.65),(-195,201,.65),(-335,234,.65)]])
 sweep('Incoming supply',lead,[2.6]*len(lead),rubber)
+# Separate the entire hose projection from all added electrical meshes.
+# Include strain reliefs, both mated plugs and the full displayed cable runs.
+dry_limit=float((parts/'dry-limit.txt').read_text())
+def lateral(group):
+    return [v.co.x for o in group for v in o.data.vertices]
+hose_edge=min(lateral(hose_parts))
+cable_edge=max(lateral(set(bpy.data.objects)-cable_start))
+assert cable_edge < dry_limit < hose_edge, (cable_edge,dry_limit,hose_edge)
+print(f'P4-D rear model X (mm): cable max {cable_edge:.2f}, boundary {dry_limit:.2f}, hose min {hose_edge:.2f}')
 state={k:0 for k in objs if k not in ('pull','mouth')}
-view('return-loop',(172,390,74),(-10,95,40),199,(1690,926),state)
-view('straight-back',(0,460,88),(0,60,51),298,(1840,912),state)
-# Normal black cable for the overall view, orange for the routing studies.
+view('return-loop',(140,411,96),(-55,96,37),199,(1720,910),state)
+view('straight-back',(0,460,95),(0,60,51),305,(1840,935),state)
 jumper.data.materials[0]=mat('303744')
-view('connected',(142,515,136),(0,30,48),332,(1920,1110),state)
+view('connected',(-208,480,174),(-6,21,48),352,(1920,1130),state)

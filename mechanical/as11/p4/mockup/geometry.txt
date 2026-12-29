@@ -1,14 +1,17 @@
-deck [242. 148.  16.] mm, 10800 faces, 300.14 cm³ solid
-cassette [120.7  120.35  12.95] mm, 11886 faces, 34.45 cm³ solid
+deck [250.  148.   21.5] mm, 18038 faces, 337.51 cm³ solid
+cassette [ 79.7  126.35  12.95] mm, 11848 faces, 24.75 cm³ solid
 pull [15.  21.4  6. ] mm, 796 faces, 0.82 cm³ solid
-120 pair tests | overlaps above 0.001 mm³ []
+136 pair tests | overlaps above 0.001 mm³ []
 Pad plane to top 18.0 mm | roof 2.4 mm | screw head ground gap 2.12 mm
 Pocket for parts 11.6 mm | horizontal socket reserve 1.6 mm
+Lip rise 5.5 mm | nominal gap 1.5 mm | tray span 250 mm
 socket+nose+boot 21 sampled positions clear
 pull 25 sampled positions clear
-blank+boot+card+cassette+chip+coil+foil+nose+pull+socket+usb+wire_zone 50 sampled positions clear
-No travel gauge exceeds deck X/Y bounds. No real tail, connector or device tested.
+Hose exclusion plane -26 mm | wetmost point of cassette and gauges -28.649999618530273 mm
+blank+boot+card+cassette+chip+coil+foil+io_blank+nose+pull+socket+usb+wire_zone 50 sampled positions clear
+No service gauge projects past rear. No real tail, connector or device tested.
 Centred insertion yaw -0.5 degrees
-blank+boot+card+cassette+chip+coil+foil+nose+pull+socket+usb+wire_zone 10 sampled positions clear
+blank+boot+card+cassette+chip+coil+foil+io_blank+nose+pull+socket+usb+wire_zone 10 sampled positions clear
 Centred insertion yaw 0.5 degrees
-blank+boot+card+cassette+chip+coil+foil+nose+pull+socket+usb+wire_zone 10 sampled positions clear
+blank+boot+card+cassette+chip+coil+foil+io_blank+nose+pull+socket+usb+wire_zone 10 sampled positions clear
+Wet trim 0 mm | wet end to pad recess 10.4 mm
