@@ -95,10 +95,11 @@ def view(name,pos,target,scale,dims,state,ground=-2.02):
     s.render.image_settings.file_format="PNG"
 closed={k:0 for k in objs if k not in proxy}
 openbay={k:0 for k in closed if k not in ['deck','feet','screws']}
-view('plate',(165,400,143),(0,0,6),328,(1680,825),closed)
-view('scale',(238,-435,227),(0,0,52),344,(1680,1080),{k:0 for k in objs})
-view('cassette',(82,-200,207),(-31,6,5),198,(1400,1050),openbay,-.05)
-view('rear',(-55,330,39),(-31,66,8),146,(1680,530),closed)
-view('underside',(105,405,-363),(0,0,8),314,(1580,902),closed,None)
-view('exploded',(-155,406,226),(0,1,67),324,(1480,1250),
-     dict({k:30 for k in openbay},cassette=0,deck=105,feet=78,screws=-21),-24)
+if __name__=='__main__':
+    view('plate',(165,400,143),(0,0,6),328,(1680,825),closed)
+    view('scale',(238,-435,227),(0,0,52),344,(1680,1080),{k:0 for k in objs})
+    view('cassette',(82,-200,207),(-31,6,5),198,(1400,1050),openbay,-.05)
+    view('rear',(-55,330,39),(-31,66,8),146,(1680,530),closed)
+    view('underside',(105,405,-363),(0,0,8),314,(1580,902),closed,None)
+    view('exploded',(-155,406,226),(0,1,67),324,(1480,1250),
+         dict({k:30 for k in openbay},cassette=0,deck=105,feet=78,screws=-21),-24)
