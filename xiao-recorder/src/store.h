@@ -41,5 +41,6 @@ void event(const std::string& json);
 void time(uint64_t machineMs, uint64_t utcMs);
 void endSession();        // closes the current file once the queue drains
 Status status();
+const char* bootName();     // this boot's files start with it
 
 }  // namespace store

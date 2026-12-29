@@ -29,6 +29,8 @@ constexpr uint32_t RETRY_MS = 5000;
 constexpr uint32_t PAIRING_LOST_RETRY_MS = 600000;
 constexpr uint32_t CALL_MS = 10000;
 constexpr uint32_t STALL_MS = 30000;
+constexpr uint32_t QUIET_MS = 900000;     // therapy off before it is lent: longer than a break at night
+constexpr uint32_t LEND_WAIT_MS = 20000;
 constexpr uint32_t POLL_MS = 30000;       // in case the therapy event is missed
 constexpr uint32_t TIME_EVERY_MS = 60000;
 constexpr size_t RX_SIZE = 256 * 1024;
@@ -48,16 +50,20 @@ SemaphoreHandle_t lock;
 Status st = {};
 volatile bool wantPause = false;
 volatile uint32_t restFrom = 0, restMs = 0;
+volatile uint32_t lendMs = 0;             // asked for by lend(), 0 when done
+volatile bool lent = false;
 uint32_t lastBlockAt = 0;
 
 // Everything below belongs to the link task.
 as11::Reassembler frames;
 uint8_t master[32], sessionKey[32];
 bool encrypted = false;
-bool therapy = false, streaming = false;
+bool therapy = false, streaming = false, lending = false;
 int nextId;
 int waitingFor = 0;
 JsonDocument reply;
+std::string fgState;                      // what the machine last said, "" if not known,
+uint32_t fgFrom = 0;                      // and since when
 uint32_t timeLoggedAt = 0;
 uint32_t reportAt = 0;                    // when the previous stream report arrived
 struct Tick {
@@ -85,10 +91,16 @@ template <typename F> void update(F f) {
     xSemaphoreGive(lock);
 }
 
-void setTherapy(bool on) {
-    therapy = on;
-    update([&](Status& s) { s.therapy = on; });
+// The machine's FGState, "" when it is not known.
+void setState(const char* state) {
+    therapy = !strcmp(state, "Therapy");
+    if (fgState != state) fgFrom = millis();
+    fgState = state;
+    update([](Status& s) { s.therapy = therapy; });
 }
+
+// Only "Therapy" is known by name, so any change of state starts the wait again.
+bool isQuiet() { return !fgState.empty() && !therapy && millis() - fgFrom > QUIET_MS; }
 
 // ── crypto ──
 Bytes unhex(const char* s) {
@@ -162,9 +174,11 @@ as11::SecondAssembler assembler([](const Bytes& block, uint64_t endMs, bool full
 
 void onEvents(JsonObjectConst params) {
     const char* id = params["dataId"] | "";
+    if (!strcmp(id, "FGState") && !params["events"].is<JsonArrayConst>()) fgState.clear();
     for (JsonObjectConst e : params["events"].as<JsonArrayConst>()) {
         if (!strcmp(id, "FGState")) {
-            if (e["value"].is<const char*>()) setTherapy(e["value"] == "Therapy");
+            if (e["value"].is<const char*>()) setState(e["value"]);
+            else fgState.clear();
         } else if (!strcmp(id, "TherapyEvents-RespiratoryEvents")) {
             if (!(e["event"] | "")[0] || !(e["reportTime"] | "")[0]) continue;
             JsonDocument out;
@@ -197,6 +211,9 @@ void onMessage(const Bytes& text) {
             onEvents(doc["params"]);
         }
     } else if (waitingFor && doc["id"] == waitingFor) {
+        // Here, so that an event behind this answer has the last word.
+        JsonVariantConst state = doc["result"]["FGState"];
+        if (state.is<const char*>()) setState(state);
         reply = std::move(doc);
         waitingFor = 0;
     }
@@ -296,7 +313,7 @@ bool openSession(bool& pairingLost) {
 bool readState() {
     if (!call(nextId++, "Get", "[\"SerialNumber\",\"FGState\"]")) return false;
     assembler.setSerial(reply["result"]["SerialNumber"] | "");
-    setTherapy(reply["result"]["FGState"] == "Therapy");
+    if (!reply["result"]["FGState"].is<const char*>()) fgState.clear();
     return true;
 }
 
@@ -416,7 +433,19 @@ uint32_t once() {
             record();
             return 0;   // a fresh session for the next one
         }
+        if (lendMs) {
+            // Therapy may have started without a word of it reaching us yet.
+            if (!readState()) return 0;
+            while (!xStreamBufferIsEmpty(rx)) pump(0);
+            if (therapy) continue;
+            if (isQuiet()) {
+                lending = true;
+                return 0;
+            }
+            lendMs = 0;
+        }
         pump(1000);
+        update([](Status& s) { s.quiet = isQuiet(); });
         if (!therapy && millis() - polled > POLL_MS) {
             if (!readState()) return 0;
             polled = millis();
@@ -441,8 +470,16 @@ void task(void*) {
         if (client->isConnected()) client->disconnect();
         for (int i = 0; i < 50 && client->isConnected(); i++) delay(100);
         encrypted = false;
-        setTherapy(false);
-        update([](Status& s) { s.connected = false; });
+        setState("");
+        update([](Status& s) { s.connected = s.quiet = false; });
+        if (lending && !client->isConnected()) {
+            note("let go of the machine to upload");
+            lent = true;
+            for (uint32_t start = millis(); millis() - start < lendMs; delay(100)) esp_task_wdt_reset();
+            lendMs = 0;   // or the next connection would be lent as well
+            lent = false;
+        }
+        lending = false;
         for (uint32_t start = millis(); millis() - start < wait && !letGo(); delay(100)) esp_task_wdt_reset();
     }
 }
@@ -493,6 +530,16 @@ void rest(uint32_t ms) {
     restFrom = millis();
     restMs = ms;
 }
+
+bool lend(uint32_t ms) {
+    lendMs = ms;
+    for (uint32_t start = millis(); !lent && lendMs && millis() - start < LEND_WAIT_MS;) delay(50);
+    if (lent) return true;
+    lendMs = 0;   // also ends one granted just now
+    return false;
+}
+
+void takeBack() { lendMs = 0; }
 
 Status status() {
     xSemaphoreTake(lock, portMAX_DELAY);

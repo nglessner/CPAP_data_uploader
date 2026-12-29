@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "frame.h"
+#include "as11_push.h"
 #include "stream.h"
 
 using as11::Bytes;
@@ -94,11 +95,59 @@ void test_frames_survive_noise_splits_and_damage() {
     TEST_ASSERT_EQUAL_STRING("last", got[1].c_str());
 }
 
+// A server that keeps one file, and loses the answer to some requests.
+struct Server {
+    std::string has;
+    std::vector<int> lost;
+    int requests = 0;
+    as11::Answer append(uint32_t offset, const std::string& data) {
+        bool fits = offset == has.size();
+        if (fits) has += data;
+        requests++;
+        for (int n : lost)
+            if (n == requests) return {0, 0};
+        return {fits ? 200 : 409, (uint32_t)has.size()};
+    }
+};
+
+bool pushTo(Server& server, const std::string& card) {
+    std::string buf;
+    return as11::pushFile(
+        card.size(), [&](uint32_t from) { return (buf = card.substr(from, 4)).size(); },
+        [&](uint32_t offset, size_t n) { return server.append(offset, n ? buf : ""); });
+}
+
+void test_push_continues_where_the_server_is() {
+    const std::string card = "one night of data";
+    Server s;
+    s.lost = {3};
+    TEST_ASSERT_FALSE(pushTo(s, card));    // stored, but the answer got lost
+    TEST_ASSERT_EQUAL(8, s.has.size());
+    TEST_ASSERT_TRUE(pushTo(s, card));
+    TEST_ASSERT_EQUAL_STRING(card.c_str(), s.has.c_str());
+    TEST_ASSERT_TRUE(pushTo(s, card + "!"));    // the file grew
+    TEST_ASSERT_EQUAL_STRING((card + "!").c_str(), s.has.c_str());
+    int before = s.requests;
+    TEST_ASSERT_TRUE(pushTo(s, card + "!"));
+    TEST_ASSERT_EQUAL(before + 1, s.requests);    // nothing new: one question
+}
+
+void test_push_gives_up_instead_of_looping() {
+    int sends = 0;
+    auto read = [](uint32_t) { return (size_t)4; };
+    TEST_ASSERT_FALSE(as11::pushFile(9, read, [&](uint32_t, size_t) { sends++; return as11::Answer{401, 0}; }));
+    TEST_ASSERT_EQUAL(1, sends);
+    TEST_ASSERT_FALSE(as11::pushFile(9, read, [&](uint32_t, size_t) { sends++; return as11::Answer{409, 0}; }));
+    TEST_ASSERT_EQUAL(3, sends);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_reports_become_the_reference_blocks);
     RUN_TEST(test_times);
     RUN_TEST(test_frame_matches_the_reference);
     RUN_TEST(test_frames_survive_noise_splits_and_damage);
+    RUN_TEST(test_push_continues_where_the_server_is);
+    RUN_TEST(test_push_gives_up_instead_of_looping);
     return UNITY_END();
 }
