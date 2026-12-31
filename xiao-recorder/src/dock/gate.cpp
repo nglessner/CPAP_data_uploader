@@ -46,13 +46,14 @@ bool wake() {
     return ok && !tripped.load() && gpio_get_level(SEND);
 }
 
-// Null when the controller is well, or what is wrong with it.
-const char* trouble(twai_status_info_t& s) {
+// Null when the controller is well, or what is wrong with it. A frame that
+// failed is for its sender to judge: losing arbitration also counts as one.
+const char* trouble(twai_status_info_t& s, bool observing = false) {
     if (twai_get_status_info(&s) != ESP_OK) return "controller";
     if (s.state == TWAI_STATE_BUS_OFF) return "bus-off";
     if (s.state != TWAI_STATE_RUNNING) return "controller";
+    if (observing) return nullptr;
     if (s.rx_missed_count || s.rx_overrun_count) return "receive-loss";
-    if (s.tx_failed_count) return "send-failed";
     if (s.tx_error_counter >= 96 || s.rx_error_counter >= 96) return "bus-errors";
     return nullptr;
 }
@@ -206,7 +207,12 @@ bool GateDriver::poll(Drain& drain, uint32_t& damage) {
 
     if (now != checked_ || !normal_ || !armed()) {
         twai_status_info_t s;
-        if (const char* problem = trouble(s)) return fault(problem);
+#ifdef DOCK_DUMMY_BUS
+        const char* problem = trouble(s, !normal_);
+#else
+        const char* problem = trouble(s);
+#endif
+        if (problem) return fault(problem);
         damage = drain.malformed + drain.crcErrors + s.bus_error_count;
         checked_ = now;
 #ifdef DOCK_DUMMY_BUS
@@ -216,11 +222,13 @@ bool GateDriver::poll(Drain& drain, uint32_t& damage) {
             uint32_t alerts = 0;
             esp_err_t read = twai_read_alerts(&alerts, 0);
             if (read != ESP_OK && read != ESP_ERR_TIMEOUT) return fault("controller");
-            if (alerts & FAULTS) return fault("bus-errors");
+            if (normal_ && (alerts & FAULTS)) return fault("bus-errors");
         }
         if (!normal_) {
-            bool errors = s.bus_error_count != errors_;
-            errors_ = s.bus_error_count;
+            // Nothing heard so far is a fault, but it isn't a quiet bus either.
+            uint32_t count = s.bus_error_count + s.rx_missed_count + s.rx_overrun_count;
+            bool errors = count != errors_;
+            errors_ = count;
             if (qualification_.observe(now, edges, low, errors, result == ESP_OK ? &f : nullptr) && !install(true))
                 return fault("start");
             // The frame was not acknowledged, so the AirSense repeats it.
@@ -240,6 +248,35 @@ bool GateDriver::poll(Drain& drain, uint32_t& damage) {
 }
 #endif
 
+#ifdef DOCK_DUMMY_BUS
+namespace {
+// Lower IDs go first on CAN. A frame that loses never got onto the bus, and
+// the chip does not repeat a single-shot frame, so offer it again. The longest
+// burst seen from the AirSense takes about 12 ms. Any other failure is final.
+bool sendFrame(const twai_message_t& tx) {
+    uint32_t from = millis();
+    do {
+        twai_status_info_t before, after;
+        uint32_t alerts = 0;
+        // Clear a bus error heard since the last frame: it isn't about this one.
+        twai_read_alerts(&alerts, 0);
+        if ((alerts & FAULTS) || twai_get_status_info(&before) != ESP_OK ||
+            twai_transmit(&tx, 0) != ESP_OK) return false;
+        uint32_t offered = millis();
+        do {
+            uint32_t waited = millis() - offered;
+            if (waited >= 20 || twai_read_alerts(&alerts, pdMS_TO_TICKS(20 - waited)) != ESP_OK ||
+                (alerts & FAULTS & ~TWAI_ALERT_TX_FAILED)) return false;
+        } while (!(alerts & (TWAI_ALERT_TX_SUCCESS | TWAI_ALERT_TX_FAILED)));
+        if (!(alerts & TWAI_ALERT_TX_FAILED)) return true;
+        delay(1);  // the two counters need not change together
+        if (twai_get_status_info(&after) != ESP_OK || after.arb_lost_count == before.arb_lost_count) return false;
+    } while (GateDriver::armed() && millis() - from < 50);
+    return false;
+}
+}  // namespace
+#endif
+
 bool GateDriver::request(Read op, uint32_t id) {
 #ifdef DOCK_DUMMY_BUS
     if (!armed()) return false;
@@ -251,18 +288,7 @@ bool GateDriver::request(Read op, uint32_t id) {
         tx.flags = TWAI_MSG_FLAG_SS;
         tx.data_length_code = f.dlc;
         memcpy(tx.data, f.data, f.dlc);
-        uint32_t alerts = 0;
-        // Clear a bus error heard since the last frame: it isn't about this one.
-        twai_read_alerts(&alerts, 0);
-        bool ok = !(alerts & FAULTS) && twai_transmit(&tx, 0) == ESP_OK;
-        uint32_t from = millis();
-        alerts = 0;
-        while (ok && !(alerts & TWAI_ALERT_TX_SUCCESS)) {
-            uint32_t waited = millis() - from;
-            ok = waited < 20 && twai_read_alerts(&alerts, pdMS_TO_TICKS(20 - waited)) == ESP_OK &&
-                 !(alerts & FAULTS);
-        }
-        if (!ok || !armed()) {
+        if (!sendFrame(tx) || !armed()) {
             trip("send-failed");
             return false;
         }

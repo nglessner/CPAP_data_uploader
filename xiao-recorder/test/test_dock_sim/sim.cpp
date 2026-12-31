@@ -189,7 +189,7 @@ bool button = false, heldDominant = false, pushing = false;
 esp_reset_reason_t reset = ESP_RST_POWERON;
 twai_status_info_t can{};
 std::vector<Frame> sent;
-uint32_t acknowledged = 0;
+uint32_t acknowledged = 0, arbitrationsLost = 0;
 AirSense airsense;
 std::vector<std::string> requests;
 Card card;
@@ -316,6 +316,9 @@ namespace {
 std::deque<Frame> outgoing;
 bool sending = false;
 int refusals = 0;
+bool waiting = false;     // the dock's frame, for the bus to get free
+twai_message_t offered;
+void hear(const twai_message_t& m);
 
 void deliver(const Frame& f) {
     edges += 20;
@@ -335,11 +338,36 @@ void deliver(const Frame& f) {
 // The AirSense's transmitter. Unacknowledged it repeats the frame, first with
 // error flags that spoil it for a listener. After 16 it is error-passive, and
 // a listener starts to get the frame, again and again.
+void service();
+void fly(const twai_message_t& m) {
+    sending = true;
+    sent.push_back({m.identifier, {m.data, m.data + m.data_length_code}, now()});
+    at(130e-6, [m] {
+        can.msgs_to_tx = 0;
+        if (airsense.on && !airsense.deaf) {
+            raise(TWAI_ALERT_TX_SUCCESS);
+            hear(m);
+        } else {
+            ++can.tx_failed_count;
+            ++can.bus_error_count;
+            can.tx_error_counter += 8;
+            raise(TWAI_ALERT_TX_FAILED | TWAI_ALERT_BUS_ERROR);
+        }
+        service();
+    });
+}
 void service() {
+    if (std::exchange(waiting, false)) {
+        if (outgoing.empty() || !airsense.on || offered.identifier < outgoing.front().id) return fly(offered);
+        // The lower ID wins. The chip drops a single-shot frame that loses.
+        ++arbitrationsLost;
+        at(15e-6, [] { can.msgs_to_tx = 0; ++can.tx_failed_count; raise(TWAI_ALERT_TX_FAILED); });
+        at(20e-6, [] { ++can.arb_lost_count; });
+    }
     if (outgoing.empty() || !airsense.on) { sending = false; return; }
     sending = true;
     at(130e-6, [] {
-        if (!airsense.on || outgoing.empty()) { sending = false; return; }
+        if (!airsense.on || outgoing.empty()) return service();
         if (hears() && normal) {
             deliver(outgoing.front());
             ++acknowledged;
@@ -491,6 +519,9 @@ void AirSense::go(const std::string& to) {
     notice("UsageEvents-TherapyStatusEvents", to == "Therapy" ? R"({"event":"TherapyStart"})" : R"({"event":"TherapyStop"})");
     notice("FGState", R"({"value":")" + to + R"("})");
 }
+void AirSense::burst(int frames) {
+    while (frames--) frame(0x2c8, {0});
+}
 void AirSense::taken() {
     ++streams;
     ++epoch;
@@ -505,21 +536,11 @@ esp_err_t twai_transmit(const twai_message_t* m, TickType_t) {
     if (!installed || can.state != TWAI_STATE_RUNNING) return ESP_ERR_INVALID_STATE;
     CHECK(normal && level[STB] && !pinLatched());
     CHECK(m->flags == TWAI_MSG_FLAG_SS);  // one try, never repeated by the chip
-    twai_message_t copy = *m;
-    sent.push_back({m->identifier, {m->data, m->data + m->data_length_code}, now()});
+    CHECK(!can.msgs_to_tx);
     can.msgs_to_tx = 1;
-    at(130e-6, [copy] {
-        can.msgs_to_tx = 0;
-        if (airsense.on && !airsense.deaf) {
-            raise(TWAI_ALERT_TX_SUCCESS);
-            hear(copy);
-        } else {
-            ++can.tx_failed_count;
-            ++can.bus_error_count;
-            can.tx_error_counter += 8;
-            raise(TWAI_ALERT_TX_FAILED | TWAI_ALERT_BUS_ERROR);
-        }
-    });
+    offered = *m;
+    waiting = true;
+    if (!sending) service();
     return ESP_OK;
 }
 

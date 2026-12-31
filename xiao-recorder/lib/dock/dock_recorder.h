@@ -69,7 +69,7 @@ class Recorder {
     bool power_ = false, identified_ = false;
     bool first_ = false, stateChanged_ = false, pollNow_ = true;
     Read pending_ = Read::Version, missed_ = Read::Version;
-    uint32_t next_ = 0, waiting_ = 0, sent_ = 0, polled_ = 0;
+    uint32_t next_ = 0, waiting_ = 0, sent_ = 0, polled_ = 0, ticked_ = 0;
     uint32_t subscription_ = 0, stream_ = 0, heard_ = 0, flowing_ = 0;
     bool notices_ = false, markDue_ = false;
     uint32_t marks_ = 0, markedAt_ = 0, machineAt_ = 0;

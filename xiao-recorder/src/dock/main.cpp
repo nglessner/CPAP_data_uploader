@@ -125,9 +125,9 @@ void drainTask(void*) {
 #else
     gate.stop();
 #endif
+    rxFault.store(true);
     radio::revoke();
     drain.lost();
-    rxFault.store(true);
     vTaskDelete(nullptr);
 }
 #endif
@@ -217,6 +217,8 @@ void loop() {
 #ifdef DOCK_DUMMY_BUS
             if (pressed == Press::Setup) radio::toggleSetup();
 #endif
+            // The receiver may have stopped since the check above.
+            if (rxFault.load()) radio::revoke();
             sink.syncClock();
         }
     }

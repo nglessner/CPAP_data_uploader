@@ -181,6 +181,28 @@ static void trouble(void (*cause)(), const char* gate) {
     lockedOut(gate);
     CHECK(bodies("CDS1").size() >= 58);
 }
+// The chip gives up a frame that loses to a lower ID. That is no fault.
+CASE(test_a_busy_bus_does_not_stop_a_night) {
+    started();
+    airsense.go("Therapy");
+    double therapy = night(300);
+    for (int i = 0; i < therapy / 0.05; ++i) { run(0.05); airsense.burst(95); }
+    CHECK(!standby() && seconds() >= therapy - 3 && arbitrationsLost > 10);
+    CHECK(last("lockout").isNull());
+}
+CASE(test_a_bus_that_never_gets_free_latches) { trouble([] { airsense.burst(5000); }, "send-failed"); }
+
+CASE(test_nothing_heard_before_the_start_is_a_fault) {
+    airsense.on = true;
+    boot();
+    run(30);
+    can.rx_missed_count = can.rx_overrun_count = 1;
+    raise(~0u);
+    run(59);
+    CHECK(!standby() && pinLatched() && sent.empty());  // the quiet minute starts over
+    CHECK(until([] { return airsense.asked >= 6; }, 10));
+}
+
 CASE(test_bus_off_latches) { trouble([] { can.state = TWAI_STATE_BUS_OFF; }, "bus-off"); }
 CASE(test_a_full_receive_queue_latches) { trouble([] { can.rx_missed_count = 1; }, "receive-loss"); }
 CASE(test_errors_that_add_up_latch) { trouble([] { busError(96); }, "bus-errors"); }
@@ -235,6 +257,14 @@ CASE(test_an_airsense_without_a_serial_is_still_recorded) {
     run(20);
     CHECK(bodies("CDS1").size() >= 57);
     CHECK(last("session")["identified"] == false);
+}
+
+CASE(test_an_airsense_without_a_serial_still_gets_uploads) {
+    wifi.around["built-in"] = "built-in-pass";
+    airsense.answer = [](const string& b) -> string { return b.find("SerialNumber") == string::npos ? "-" : ""; };
+    airsense.powerUp(8);
+    boot();
+    CHECK(until([] { return pushing; }, 1200));
 }
 
 CASE(test_the_light_only_answers_the_button) {
@@ -521,6 +551,9 @@ int main(int, char**) {
     RUN_TEST(test_only_a_power_on_may_wake_the_transceiver);
     RUN_TEST(test_no_start_without_a_plausible_supply);
     RUN_TEST(test_a_lost_acknowledgement_stops_for_good_and_says_so);
+    RUN_TEST(test_a_busy_bus_does_not_stop_a_night);
+    RUN_TEST(test_a_bus_that_never_gets_free_latches);
+    RUN_TEST(test_nothing_heard_before_the_start_is_a_fault);
     RUN_TEST(test_bus_off_latches);
     RUN_TEST(test_a_full_receive_queue_latches);
     RUN_TEST(test_errors_that_add_up_latch);
@@ -531,6 +564,7 @@ int main(int, char**) {
     RUN_TEST(test_lost_and_refused_replies_do_not_stop_a_night);
     RUN_TEST(test_a_second_recorder_that_takes_the_stream_does_not_stop_a_night);
     RUN_TEST(test_an_airsense_without_a_serial_is_still_recorded);
+    RUN_TEST(test_an_airsense_without_a_serial_still_gets_uploads);
     RUN_TEST(test_the_light_only_answers_the_button);
     RUN_TEST(test_a_supply_dip_only_keeps_the_radio_off);
     RUN_TEST(test_wifi_keeps_to_its_limits);

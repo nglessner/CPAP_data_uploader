@@ -37,7 +37,9 @@ std::atomic<bool> allowed{false}, pushing{false}, connected{false};
 TaskHandle_t worker = nullptr;
 
 bool live() {
-    return allowed.load() && millis() - refreshed.load() < 100;
+    // Read before the clock: a renewal in between would look like the future.
+    uint32_t at = refreshed.load();
+    return allowed.load() && millis() - at < 100;
 }
 
 #ifdef DOCK_DUMMY_BUS

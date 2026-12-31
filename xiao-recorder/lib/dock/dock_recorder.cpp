@@ -28,6 +28,7 @@ Recorder::Recorder(Sink& sink)
 void Recorder::begin(uint32_t now) {
     if (begun_ || fault_ != Fault::None) return;
     begun_ = true;
+    ticked_ = now;
     next(now);
 }
 
@@ -116,11 +117,13 @@ void Recorder::next(uint32_t now) {
     if (pollNow_ && due(Read::State, now)) ask(Read::State, now);
     else if (therapy && !streaming_ && due(Read::Stream, now)) ask(Read::Stream, now);
     else if (state_ == State::Standby && !power_ && due(Read::Power, now)) ask(Read::Power, now);
-    else if (!need(Read::Subscribe).done && due(Read::Subscribe, now)) ask(Read::Subscribe, now);
-    else if (!need(Read::Serial).done && !therapy && due(Read::Serial, now)) ask(Read::Serial, now);
     // The radio needs fresh proof of standby. While recording, the stream and
     // the stop notice say more than a poll, and every frame sent is a risk.
     else if (now - polled_ >= (streaming_ ? 10000u : 2000u) && due(Read::State, now)) ask(Read::State, now);
+    // Last, right after an answer to the poll: unanswered, these take a second,
+    // and the proof of standby may not get older than three.
+    else if (!need(Read::Subscribe).done && due(Read::Subscribe, now)) ask(Read::Subscribe, now);
+    else if (!need(Read::Serial).done && !therapy && due(Read::Serial, now)) ask(Read::Serial, now);
 }
 
 void Recorder::watchStream(uint32_t now) {
@@ -142,6 +145,7 @@ void Recorder::watchStream(uint32_t now) {
 
 void Recorder::tick(uint32_t now) {
     if (!begun_ || fault_ != Fault::None) return;
+    ticked_ = now;
     watchStream(now);
     if (waiting_ && now - sent_ >= 1000) {
         waiting_ = 0;
@@ -175,6 +179,8 @@ void Recorder::describe(JsonObject out, uint32_t now) const {
 
 void Recorder::receive(const Message& m) {
     if (!begun_ || fault_ != Fault::None) return;
+    // Stamped by the other core, so it can be just older than the last tick.
+    const uint32_t now = int32_t(m.at - ticked_) < 0 ? ticked_ : m.at;
     JsonDocument doc;
     if (m.size > MAX_BODY || deserializeJson(doc, m.body, m.size, DeserializationOption::NestingLimit(10))
         || !doc.is<JsonObject>()) {
@@ -182,11 +188,11 @@ void Recorder::receive(const Message& m) {
         ++badMessages;
         return;
     }
-    if (doc["method"] == "StreamData") report(doc["params"], m.at);
-    else if (doc["method"] == "EventNotification") notice(doc["params"], m.at);
+    if (doc["method"] == "StreamData") report(doc["params"], now);
+    else if (doc["method"] == "EventNotification") notice(doc["params"], now);
     else if (!doc["method"].isNull() || !waiting_ || !doc["id"].is<uint32_t>() || doc["id"].as<uint32_t>() != waiting_)
         ++stale;
-    else reply(doc.as<JsonObjectConst>(), m.at);
+    else reply(doc.as<JsonObjectConst>(), now);
 }
 
 void Recorder::reply(JsonObjectConst doc, uint32_t now) {

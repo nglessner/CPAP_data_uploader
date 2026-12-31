@@ -371,6 +371,27 @@ static void test_a_bad_state_reply_does_not_end_the_session() {
     }
 }
 
+// The receiver stamps a reply just before the tick that sets a wait.
+static void test_a_reply_older_than_the_last_tick_does_not_skip_a_wait() {
+    Fake f;
+    f.open();
+    f.stream(10, 10);
+    f.samples(10, 20, "000");
+    f.rec.tick(620);
+    f.stream(11, 630);
+    uint32_t t = 630;
+    for (; f.calls.back() != Read::State; f.rec.tick(t += 100)) f.samples(11, t, "000");
+    TEST_ASSERT_TRUE(f.rec.streaming());
+    while (f.rec.streaming()) f.rec.tick(++t);
+    int asked = f.count(Read::Stream);
+    f.reply(R"({"FGState":"Therapy"})", t - 1);
+    TEST_ASSERT_EQUAL(asked, f.count(Read::Stream));
+    f.rec.tick(t + 249);
+    TEST_ASSERT_EQUAL(asked, f.count(Read::Stream));
+    f.rec.tick(t + 250);
+    TEST_ASSERT_EQUAL(asked + 1, f.count(Read::Stream));
+}
+
 static void test_records_without_a_serial_and_never_mixes_one() {
     Fake f;
     f.rec.begin(0);
@@ -832,6 +853,7 @@ int main(int, char**) {
     RUN_TEST(test_a_night_survives_lost_and_refused_replies);
     RUN_TEST(test_a_refused_stream_is_asked_for_again);
     RUN_TEST(test_a_bad_state_reply_does_not_end_the_session);
+    RUN_TEST(test_a_reply_older_than_the_last_tick_does_not_skip_a_wait);
     RUN_TEST(test_records_without_a_serial_and_never_mixes_one);
     RUN_TEST(test_status_names_no_machine);
     RUN_TEST(test_silent_peer_is_asked_less_and_less);

@@ -37,6 +37,7 @@ struct Frame { uint32_t id; std::vector<uint8_t> data; double at; };
 extern twai_status_info_t can;
 extern std::vector<Frame> sent;           // by the dock
 extern uint32_t acknowledged;             // frames of others, by the dock
+extern uint32_t arbitrationsLost;         // by the dock
 extern bool heldDominant;
 void busError(int count = 1);
 void raise(uint32_t alerts);
@@ -53,6 +54,7 @@ struct AirSense {
     void powerUp(double bootSeconds);     // starts by logging, needs an ACK
     void go(const std::string& state);
     void event(const std::string& name);  // scores a breathing event
+    void burst(int frames);               // of a lower ID than the dock's
     void taken();                         // another recorder starts a stream
 };
 extern AirSense airsense;
