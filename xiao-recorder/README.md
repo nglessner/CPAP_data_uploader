@@ -113,3 +113,117 @@ python3 -m unittest discover -s host          # fetch.py
 `host/fake_as11.py` plays recorded minute files as a pretend AirSense 11 from a
 Linux machine's Bluetooth. `pio run -e fake -t upload` builds the same firmware
 paired with it.
+
+## Rev B antenna dock (TCAN3413DR)
+
+**All five links are bridged as built.** IO3 low keeps U3 asleep via
+R17, R18 and Q2. JP2 (WAKE) connects IO3 to the gate. JP1 (TX)
+connects IO6 to TXD. With IO3 high, listening without driving the
+bus depends on firmware. Cutting JP1 optionally makes the board
+physically receive-only. Cutting JP2 keeps U3 asleep. Standby RXD
+can signal wake activity but cannot deliver frames.
+
+Before plugging in the CAN lead on each board, check SEND_G to ground
+at 10 kΩ unpowered. Check TP4 (STB) at least 2.6 V with IO3 low and
+below 0.4 V with IO3 high. There is no link or TP4 readback. JP3 and
+JP4 connect H and L. JP5 connects 120 Ω across them. Account for it when
+sizing the bench termination.
+
+| Target | Bench configuration | Behavior |
+| --- | --- | --- |
+| `dock` | CAN lead unplugged | IO3 low. No TWAI, no radio. |
+| `dock_listen` | Verify STB before connecting an isolated dummy peer | IO3 high after disconnecting TWAI TX and driving IO6 high. Verify no dominant drive, including ACK, on a scope. |
+| `dock_bench` | Approved, isolated 1 Mbit/s dummy bus only | Can automatically acknowledge and send fixed reads after qualification. Never use on the AirSense. |
+
+The default PlatformIO target remains Bluetooth. Build and test without
+hardware or an upload target.
+
+```bash
+pio run -e dock -e dock_listen -e dock_bench
+python3 -B host/check_dock.py --all
+pio test -e native
+python3 -B -m unittest discover -s host
+```
+
+The ELF check compares linked symbols for each image. Native tests
+exercise all six request shapes across five methods, the one-stream
+protocol and qualification. Flood tests check buffering and counts.
+Timing and electrical isolation still need a scope and dummy peer.
+
+- `src/dock/gate.cpp` installs listen-only TWAI with U3 asleep,
+  disconnects peripheral TX from IO6 and verifies the high GPIO output
+  before raising IO3. The S3 listen-only erratum can produce dominant
+  error bits. On an unmodified board the GPIO route is the isolation
+  during listening. Both awake builds monitor it and trip on a mismatch.
+  They ignore standby RXD through a 100 µs settling delay. RX uses IO5
+  and a 512-frame queue.
+- Only `dock_bench` can switch to normal after a clean startup frame or
+  3 s of uninterrupted recessive idle on a previously verified fixture.
+  It requires 230–260 mV on IO4 at startup. It sleeps U3 again while
+  changing modes. A normal controller can ACK before any request.
+  No command can change these build choices.
+- `lib/dock/dock_policy.h` holds the restart and radio rules. A trip
+  lasts for this boot. Only a fresh whole-chip power-on indication is
+  eligible for qualification. Holding SERVICE (IO44) for two seconds
+  stops CAN for this boot. A button held at boot is ignored until
+  released. LED flashes are slow when ready, faster for a missing card
+  and fastest on a fault. Double flashes mean travel setup is available.
+  A steady light means the setup page is open.
+- Card CS is IO1. IO2 low powers the card. IO43 is the detect switch.
+  Check polarity, rail timing and write recovery on the bench. The
+  existing record format is reused, with no stored-night fetch.
+- The protocol switches the single stream between standby power reports
+  and therapy waveforms. Automatic Wi-Fi needs fresh Standby, all eight low-load
+  readings and stable IO4 voltage. The proposed thresholds and 7 dBm
+  transmit cap need measurement. Radio eligibility begins at 60 seconds
+  and upload eligibility at 15 minutes. A start or uncertainty revokes
+  permission. Brief overlap is possible. Without a same-boot NTP fix,
+  raw logs can lack a UTC anchor.
+
+### Wi-Fi setup on the isolated bench
+
+Only `dock_bench` has a radio startup path. In the ignored
+`include/dock_secrets.h`, define `SETUP_PASSWORD` as a unique, strong
+8–63 byte string literal to enable the button. Without it setup stays
+off. Optional `WIFI_SSID` and `WIFI_PASSWORD` supply an initial network.
+`SLEEP_URL` and `SLEEP_TOKEN` are still build-time only.
+
+**Normal startup** needs no button press. The active build records
+automatically on the approved fixture. After 60 seconds of verified
+low-load standby a short tap can open setup. A hold after peer activity
+stops the dock for this boot. Setup cannot override a therapy start.
+
+**Travel setup** is the one exception to waiting for standby reports.
+
+1. Leave the machine lead disconnected for the whole setup. Power the
+   dock alone from 24 V. Never combine tap power and USB.
+2. After boot, hold SERVICE for two seconds. The radio stays off until
+   that hold. The dock latches CAN off and runs a WPA2 access point
+   only. A tap cancels it. Hold again to repeat setup.
+3. When the LED stays on, join `as11-dock-setup` (or `<HOSTNAME>-setup`)
+   using the setup password. Open `http://192.168.4.1/` on the phone.
+4. Save a 2.4 GHz network. Power the dock off before changing the lead.
+   Travel mode never joins a router or uploads. The next normal boot
+   tries the newly saved credentials after the usual power checks.
+
+There is no unplug sensor. A hold is a manual confirmation, never proof
+that the peer is absent. Only a clean silent stop during initial discovery
+or a single failed first probe after a quiet start can qualify. No received
+frame or successful send is allowed. The first discovery frame can already
+have gone out before the hold. Verify the no-ACK counters on the bench.
+Saving, cancellation, a three-minute timeout or loss of radio permission
+closes the page. A sag or writer failure disables travel for this boot.
+
+**Five saved networks** fit in one NVS record. Re-saving a name updates
+its password and moves it to the front. Forget an entry explicitly to free
+a slot. Old single-network records remain readable. An optional compiled
+network comes last unless a saved name matches it. The phone page never
+returns passwords. Networks needing a web sign-in are unsupported.
+
+The page cannot change CAN, the upload destination or firmware. No Bluetooth
+pairing, OTA or serial command handler is included. Test shutdown timing
+and CAN reception during a flash write on the fixture.
+
+Unproven until a built board passes its bench checks: STB levels, CAN
+isolation while listening, the no-ACK counters, radio shutdown time and
+supply margin. No target here is meant for a real AirSense.

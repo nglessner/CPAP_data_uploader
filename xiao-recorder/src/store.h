@@ -35,7 +35,10 @@ class Reader {
     bool ok() const;
 };
 
-void begin();
+bool begin();
+#ifdef AS11_DOCK
+bool writerHealthy();
+#endif
 void block(const as11::Bytes& cds1);
 void event(const std::string& json);
 void time(uint64_t machineMs, uint64_t utcMs);
