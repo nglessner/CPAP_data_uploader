@@ -17,12 +17,15 @@ namespace {
 constexpr gpio_num_t SEND = GPIO_NUM_3, RX = GPIO_NUM_5, TX = GPIO_NUM_6;
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 std::atomic<bool> tripped{false}, enabled{false};
+std::atomic<const char*> why{nullptr};
 
 #if defined(DOCK_LISTEN_ONLY) || defined(DOCK_DUMMY_BUS)
 #ifdef DOCK_DUMMY_BUS
 std::atomic<bool> acknowledged{false};
 #endif
-constexpr uint32_t FAULTS = TWAI_ALERT_BUS_OFF | TWAI_ALERT_BUS_ERROR | TWAI_ALERT_TX_FAILED |
+// One bus error is not a fault: CAN repeats the frame and the controller
+// counts it. Errors that add up reach the warning level, and that is one.
+constexpr uint32_t FAULTS = TWAI_ALERT_BUS_OFF | TWAI_ALERT_TX_FAILED |
                             TWAI_ALERT_ABOVE_ERR_WARN | TWAI_ALERT_ERR_PASS |
                             TWAI_ALERT_RX_QUEUE_FULL | TWAI_ALERT_RX_FIFO_OVERRUN |
                             TWAI_ALERT_PERIPH_RESET | TWAI_ALERT_TX_RETRIED;
@@ -43,9 +46,15 @@ bool wake() {
     return ok && !tripped.load() && gpio_get_level(SEND);
 }
 
-bool healthy(twai_status_info_t& s) {
-    return twai_get_status_info(&s) == ESP_OK && s.state == TWAI_STATE_RUNNING &&
-           !s.rx_missed_count && !s.rx_overrun_count && !s.tx_failed_count;
+// Null when the controller is well, or what is wrong with it.
+const char* trouble(twai_status_info_t& s) {
+    if (twai_get_status_info(&s) != ESP_OK) return "controller";
+    if (s.state == TWAI_STATE_BUS_OFF) return "bus-off";
+    if (s.state != TWAI_STATE_RUNNING) return "controller";
+    if (s.rx_missed_count || s.rx_overrun_count) return "receive-loss";
+    if (s.tx_failed_count) return "send-failed";
+    if (s.tx_error_counter >= 96 || s.rx_error_counter >= 96) return "bus-errors";
+    return nullptr;
 }
 #endif
 
@@ -59,12 +68,18 @@ void GateDriver::standby() {
     if (gpio_config(&output) != ESP_OK || gpio_get_level(SEND)) tripped.store(true);
 }
 
-void GateDriver::trip() {
+void GateDriver::trip(const char* reason) {
     portENTER_CRITICAL(&lock);
     gpio_set_level(SEND, 0);
+    if (!why.load()) why.store(reason);
     tripped.store(true);
     enabled.store(false);
     portEXIT_CRITICAL(&lock);
+}
+
+const char* GateDriver::reason() {
+    const char* s = why.load();
+    return s ? s : "none";
 }
 
 bool GateDriver::armed() {
@@ -113,7 +128,7 @@ bool GateDriver::install(bool normal) {
     if (pcnt_counter_clear(PCNT_UNIT_0) != ESP_OK ||
         twai_start() != ESP_OK || tripped.load()) return false;
     twai_status_info_t s;
-    if (!healthy(s) || s.msgs_to_tx || !routeOk(normal)) return false;
+    if (trouble(s) || s.msgs_to_tx || !routeOk(normal)) return false;
     running_ = true;
     normal_ = normal;
     checked_ = millis();
@@ -133,12 +148,17 @@ bool GateDriver::listen() {
     edges.counter_l_lim = -1;
     edges.unit = PCNT_UNIT_0;
     edges.channel = PCNT_CHANNEL_0;
-    return pcnt_unit_config(&edges) == ESP_OK && pcnt_counter_resume(PCNT_UNIT_0) == ESP_OK &&
-           install(false);
+    return (pcnt_unit_config(&edges) == ESP_OK && pcnt_counter_resume(PCNT_UNIT_0) == ESP_OK &&
+            install(false)) || fault("start");
+}
+
+bool GateDriver::fault(const char* reason) {
+    trip(reason);
+    return false;
 }
 
 BusExit GateDriver::stop() {
-    trip();
+    trip("stopped");
     BusExit result = BusExit::Fault;
 #ifdef DOCK_DUMMY_BUS
     // Snapshot before twai_stop clears the controller state. A late boot
@@ -162,12 +182,12 @@ BusExit GateDriver::stop() {
 }
 
 bool GateDriver::poll(Drain& drain, uint32_t& damage) {
-    static DominantMonitor monitor;
-    if (tripped.load() || !gpio_get_level(SEND)) return false;
+    if (tripped.load() || !gpio_get_level(SEND)) return fault("gate");
     twai_message_t raw;
     esp_err_t result = twai_receive(&raw, pdMS_TO_TICKS(1));
     if (result == ESP_OK) received_ = true;
-    if (tripped.load() || (result != ESP_OK && result != ESP_ERR_TIMEOUT)) return false;
+    if (tripped.load()) return false;
+    if (result != ESP_OK && result != ESP_ERR_TIMEOUT) return fault("controller");
     uint32_t now = millis();
     Frame f = {};
     if (result == ESP_OK) {
@@ -179,38 +199,38 @@ bool GateDriver::poll(Drain& drain, uint32_t& damage) {
     }
     int16_t edges;
     bool low = !gpio_get_level(RX);
-    if (pcnt_get_counter_value(PCNT_UNIT_0, &edges) != ESP_OK ||
-        monitor.stuck(low, edges, esp_timer_get_time()) || !gpio_get_level(SEND) ||
-        !routeOk(normal_) || (!normal_ && !gpio_get_level(TX))) return false;
+    if (pcnt_get_counter_value(PCNT_UNIT_0, &edges) != ESP_OK) return fault("controller");
+    // While only listening, a held line is not ours and just isn't a quiet bus.
+    if (monitor_.stuck(low, edges, esp_timer_get_time()) && normal_) return fault("stuck-dominant");
+    if (!gpio_get_level(SEND) || !routeOk(normal_) || (!normal_ && !gpio_get_level(TX))) return fault("gate");
 
     if (now != checked_ || !normal_ || !armed()) {
         twai_status_info_t s;
-        if (!healthy(s)) return false;
+        if (const char* problem = trouble(s)) return fault(problem);
         damage = drain.malformed + drain.crcErrors + s.bus_error_count;
         checked_ = now;
 #ifdef DOCK_DUMMY_BUS
-        if (s.bus_error_count || s.tx_error_counter >= 96 || s.rx_error_counter >= 96) return false;
         if (!armed()) {
             // Before discovery the RX task owns alerts. Once enabled the
             // single-shot sender owns them so TX completion cannot be stolen.
             uint32_t alerts = 0;
             esp_err_t read = twai_read_alerts(&alerts, 0);
-            if ((read != ESP_OK && read != ESP_ERR_TIMEOUT) || (alerts & FAULTS)) return false;
+            if (read != ESP_OK && read != ESP_ERR_TIMEOUT) return fault("controller");
+            if (alerts & FAULTS) return fault("bus-errors");
         }
         if (!normal_) {
-            // Only this explicitly selected, pre-verified fixture permits
-            // the quiet start. Never use queue emptiness alone.
-            auto action = qualification_.observe(now, edges, low, !s.rx_error_counter &&
-                !s.tx_error_counter && !s.msgs_to_tx, result == ESP_OK ? &f : nullptr, true);
-            if (action == Qualification::Result::Fault) return false;
-            if (action == Qualification::Result::Normal) return install(true);
+            bool errors = s.bus_error_count != errors_;
+            errors_ = s.bus_error_count;
+            if (qualification_.observe(now, edges, low, errors, result == ESP_OK ? &f : nullptr) && !install(true))
+                return fault("start");
+            // The frame was not acknowledged, so the AirSense repeats it.
             return true;
         }
 #endif
     }
     if (result == ESP_OK) {
         if (!normal_ || armed() || f.id != RESPONSE_ID) drain.receive(f, now);
-        if (drain.overflow()) return false;
+        if (drain.overflow()) return fault("receive-loss");
     }
 #ifdef DOCK_DUMMY_BUS
     if (normal_ && !armed() && qualification_.discoveryReady(now - normalAt_, drain.sawBoot()))
@@ -232,10 +252,18 @@ bool GateDriver::request(Read op, uint32_t id) {
         tx.data_length_code = f.dlc;
         memcpy(tx.data, f.data, f.dlc);
         uint32_t alerts = 0;
-        if (twai_transmit(&tx, 0) != ESP_OK ||
-            twai_read_alerts(&alerts, pdMS_TO_TICKS(20)) != ESP_OK ||
-            alerts != TWAI_ALERT_TX_SUCCESS || !armed()) {
-            trip();
+        // Clear a bus error heard since the last frame: it isn't about this one.
+        twai_read_alerts(&alerts, 0);
+        bool ok = !(alerts & FAULTS) && twai_transmit(&tx, 0) == ESP_OK;
+        uint32_t from = millis();
+        alerts = 0;
+        while (ok && !(alerts & TWAI_ALERT_TX_SUCCESS)) {
+            uint32_t waited = millis() - from;
+            ok = waited < 20 && twai_read_alerts(&alerts, pdMS_TO_TICKS(20 - waited)) == ESP_OK &&
+                 !(alerts & FAULTS);
+        }
+        if (!ok || !armed()) {
+            trip("send-failed");
             return false;
         }
         acknowledged.store(true);

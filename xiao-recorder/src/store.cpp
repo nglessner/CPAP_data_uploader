@@ -210,6 +210,11 @@ bool writerHealthy() {
     // Include card discharge, mount and the 5 second retry delay.
     return millis() - beat < 10000;
 }
+
+// Also called for a start that failed before there was a queue.
+void note(const std::string& json) {
+    if (queue) push("STAT", json.data(), json.size());
+}
 #endif
 
 Reader::Reader() { xSemaphoreTake(readers, portMAX_DELAY); }

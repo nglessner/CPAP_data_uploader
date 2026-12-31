@@ -1,5 +1,6 @@
 #include "dock_recorder.h"
 
+#include <ctype.h>
 #include <string.h>
 
 namespace dock {
@@ -27,7 +28,7 @@ Recorder::Recorder(Sink& sink)
 void Recorder::begin(uint32_t now) {
     if (begun_ || fault_ != Fault::None) return;
     begun_ = true;
-    ask(Read::Version, now);
+    next(now);
 }
 
 void Recorder::ask(Read op, uint32_t now) {
@@ -49,6 +50,7 @@ void Recorder::finish() {
     expectedMs_ = 0;
     if (session_) {
         assembler_.flush();
+        sink_.mark("session");
         sink_.endSession();
         session_ = false;
     }
@@ -62,6 +64,17 @@ void Recorder::stop(Fault reason) {
     waiting_ = 0;
     state_ = State::Unknown;
     finish();
+    sink_.mark("lockout");
+}
+
+void Recorder::miss(Read op, uint32_t now) {
+    Need& n = need(op);
+    n = {now, backoff(n.misses + 1), n.misses + 1, false};
+    if (op == Read::State) pollNow_ = true;
+    // A question that is not about the machine's state says nothing against it.
+    if (op == Read::State || op == Read::Stream || op == Read::Power) radio.uncertain();
+    missed_ = op;
+    markDue_ = true;
 }
 
 void Recorder::setState(State value, uint32_t now) {
@@ -74,47 +87,90 @@ void Recorder::setState(State value, uint32_t now) {
         power_ = false;
         if (value != State::Therapy) finish();
         state_ = value;
+        need(Read::Stream) = need(Read::Power) = {};
     }
     if (value == State::Therapy && !session_) {
         session_ = true;
+        // Never changes within a session: the server refuses a mixed one.
+        assembler_.setSerial(serial_);
+        identified_ = !serial_.empty();
         ask(Read::Stream, now);
-    } else if (value == State::Standby && !power_) {
+    } else if (value == State::Standby && !power_ && due(Read::Power, now)) {
         ask(Read::Power, now);
+    }
+}
+
+// True while a start-up question still holds up the ones after it. After
+// three tries the dock records without the answer.
+bool Recorder::holdFor(Read op, uint32_t now) {
+    if (need(op).done || need(op).misses >= 3) return false;
+    if (due(op, now)) ask(op, now);
+    return true;
+}
+
+void Recorder::next(uint32_t now) {
+    if (waiting_ || fault_ != Fault::None) return;
+    for (Read op : {Read::Version, Read::Clock, Read::Serial, Read::Subscribe})
+        if (holdFor(op, now)) return;
+    bool therapy = state_ == State::Therapy;
+    if (pollNow_ && due(Read::State, now)) ask(Read::State, now);
+    else if (therapy && !streaming_ && due(Read::Stream, now)) ask(Read::Stream, now);
+    else if (state_ == State::Standby && !power_ && due(Read::Power, now)) ask(Read::Power, now);
+    else if (!need(Read::Subscribe).done && due(Read::Subscribe, now)) ask(Read::Subscribe, now);
+    else if (!need(Read::Serial).done && !therapy && due(Read::Serial, now)) ask(Read::Serial, now);
+    // The radio needs fresh proof of standby. While recording, the stream and
+    // the stop notice say more than a poll, and every frame sent is a risk.
+    else if (now - polled_ >= (streaming_ ? 10000u : 2000u) && due(Read::State, now)) ask(Read::State, now);
+}
+
+void Recorder::watchStream(uint32_t now) {
+    uint32_t quiet = now - heard_;
+    if ((streaming_ && quiet >= (first_ ? 3000u : 600u)) || (power_ && quiet >= 2500)) {
+        Read op = streaming_ ? Read::Stream : Read::Power;
+        ++stalls;
+        ++gaps;
+        assembler_.flush();
+        streaming_ = power_ = false;
+        expectedMs_ = 0;
+        miss(op, now);
+    } else if ((streaming_ || power_) && now - flowing_ >= 300000) {
+        // Only a stream that lasts clears the backoff, or two recorders
+        // would take it from each other all night.
+        need(streaming_ ? Read::Stream : Read::Power).misses = 0;
     }
 }
 
 void Recorder::tick(uint32_t now) {
     if (!begun_ || fault_ != Fault::None) return;
-    if (waiting_) {
-        if (now - sent_ < 1000) return;
+    watchStream(now);
+    if (waiting_ && now - sent_ >= 1000) {
         waiting_ = 0;
-        if (pending_ == Read::Version && discoveryRetries_++ < 2) ask(Read::Version, now);
-        else stop(Fault::Timeout);
-        return;
+        ++timeouts;
+        miss(pending_, now);
     }
-    if (!subscribed_) return;
-    if (pollNow_) {
-        ask(Read::State, now);
-    } else if (state_ == State::Standby && !power_) {
-        ask(Read::Power, now);
-    } else if (state_ == State::Therapy && !streaming_) {
-        ask(Read::Stream, now);
-    } else if ((streaming_ && now - heard_ >= (first_ ? 3000u : 600u)) ||
-               (power_ && now - heard_ >= 2500)) {
-        radio.uncertain();
-        ++gaps;
-        assembler_.flush();
-        streaming_ = false;
-        expectedMs_ = 0;
-        // Rolling limit, including across short therapy breaks.
-        if (used_ == 2 && now - restarts_[0] < 300000) return stop(Fault::Conflict);
-        if (used_ == 2) { restarts_[0] = restarts_[1]; --used_; }
-        restarts_[used_++] = now;
-        power_ = false;
-        ask(state_ == State::Therapy ? Read::Stream : Read::Power, now);
-    } else if (now - polled_ >= 2000) {
-        ask(Read::State, now);
+    next(now);
+    // One marker a minute, then one an hour. The counters in it miss nothing.
+    if (markDue_ && fault_ == Fault::None && (!marks_ || now - markedAt_ >= (marks_ < 10 ? 60000u : 3600000u))) {
+        ++marks_;
+        markDue_ = false;
+        markedAt_ = now;
+        sink_.mark("trouble");
     }
+}
+
+void Recorder::describe(JsonObject out, uint32_t now) const {
+    static const char* const names[READS] = {"version", "clock", "state", "subscribe", "stream", "power", "serial"};
+    if (machineMs_) out["machineMs"] = machineMs_ + (now - machineAt_);
+    out["fault"] = fault_ == Fault::None ? "none" : fault_ == Fault::Send ? "send" : "transport";
+    if (timeouts || refused || stalls) out["last"] = names[size_t(missed_)];
+    out["identified"] = session_ ? identified_ : !serial_.empty();
+    out["requests"] = next_;
+    out["timeouts"] = timeouts;
+    out["refused"] = refused;
+    out["stalls"] = stalls;
+    out["gaps"] = gaps;
+    out["bad"] = badMessages;
+    out["stale"] = stale;
 }
 
 void Recorder::receive(const Message& m) {
@@ -135,51 +191,72 @@ void Recorder::receive(const Message& m) {
 
 void Recorder::reply(JsonObjectConst doc, uint32_t now) {
     waiting_ = 0;
-    JsonObjectConst result = doc["result"].as<JsonObjectConst>();
-    if (!doc["error"].isNull()) {
-        if (pending_ != Read::State) return stop(Fault::Reply);
-        result = doc["error"]["data"].as<JsonObjectConst>();
-    }
-    if (!result) return stop(Fault::Reply);
-    switch (pending_) {
-        case Read::Version: ask(Read::Clock, now); break;
-        case Read::Clock:
+    const Read op = pending_;
+    bool error = !doc["error"].isNull();
+    // A read of several values can fail for one and still hold the rest.
+    JsonObjectConst result = (error ? doc["error"]["data"] : doc["result"]).as<JsonObjectConst>();
+    bool ok = !error && result;
+    switch (op) {
+        case Read::Version: break;
+        case Read::Clock: {
             // Machine time is not a UTC reference.
-            ask(Read::Subscribe, now);
+            uint64_t ms = as11::isoToMs(result["dateTime"]);
+            if (ms) machineTime(ms, now);
             break;
+        }
+        case Read::Serial: {
+            // Never logged, and never in a status record.
+            JsonString value = result["SerialNumber"].as<JsonString>();
+            ok = value && value.size() && value.size() <= 32;
+            for (size_t i = 0; ok && i < value.size(); ++i) ok = isalnum((unsigned char)value.c_str()[i]);
+            if (ok) serial_.assign(value.c_str(), value.size());
+            break;
+        }
         case Read::Subscribe:
-            if (!result["subscriptionId"].is<uint32_t>() || !accepted(result, "FGState") ||
-                !accepted(result, "TherapyEvents-RespiratoryEvents") ||
-                !accepted(result, "UsageEvents-TherapyStatusEvents")) return stop(Fault::Reply);
+            ok = ok && result["subscriptionId"].is<uint32_t>();
+            if (!ok) break;
             subscription_ = result["subscriptionId"];
-            subscribed_ = true;
-            ask(Read::State, now);
+            notices_ = accepted(result, "FGState") && accepted(result, "UsageEvents-TherapyStatusEvents");
+            // Asking again would leave a subscription behind each time.
+            for (auto id : {"FGState", "TherapyEvents-RespiratoryEvents", "UsageEvents-TherapyStatusEvents"})
+                if (!accepted(result, id)) { ++refused; missed_ = op; markDue_ = true; }
             break;
-        case Read::State:
-            if (!stateChanged_) setState(parseState(result["FGState"]), now);
-            if (!doc["error"].isNull()) radio.uncertain();
+        case Read::State: {
+            const char* value = result["FGState"];
+            ok = value;
+            if (ok && !stateChanged_) setState(parseState(value), now);
+            if (error) radio.uncertain();
             break;
+        }
         case Read::Power:
-            if (!result["streamId"].is<uint32_t>()) return stop(Fault::Reply);
+            ok = ok && result["streamId"].is<uint32_t>();
             for (auto key : {"_HCL", "_HTL", "_APC", "_ATC", "_PCS", "_TCS", "_CUR", "_HPT"})
-                if (!accepted(result, key)) return stop(Fault::Reply);
+                ok = ok && accepted(result, key);
+            if (!ok) break;
             stream_ = result["streamId"];
             powerStamp_ = 0;
             power_ = true;
-            heard_ = now;
+            heard_ = flowing_ = now;
             break;
         case Read::Stream:
-            if (!result["streamId"].is<uint32_t>() || !accepted(result, "_RFL") ||
-                !accepted(result, "_MKP")) return stop(Fault::Reply);
+            ok = ok && result["streamId"].is<uint32_t>() && accepted(result, "_RFL") && accepted(result, "_MKP");
+            if (!ok) break;
             stream_ = result["streamId"];
-            heard_ = now;
+            heard_ = flowing_ = now;
             first_ = streaming_ = true;
             break;
     }
+    if (!ok) {
+        ++refused;
+        miss(op, now);
+    } else if (op != Read::Stream && op != Read::Power) {
+        need(op) = {now, 0, 0, true};
+    }
+    next(now);
 }
 
 void Recorder::notice(JsonObjectConst p, uint32_t now) {
-    if (!subscribed_ || !p["subscriptionId"].is<uint32_t>() || p["subscriptionId"] != subscription_) {
+    if (!need(Read::Subscribe).done || !p["subscriptionId"].is<uint32_t>() || p["subscriptionId"] != subscription_) {
         radio.uncertain();
         ++stale;
         return;
@@ -229,7 +306,9 @@ void Recorder::report(JsonObjectConst p, uint32_t now) {
             return;
         }
         powerStamp_ = stamp;
-        radio.power(p, now);
+        machineTime(stamp, now);
+        // Without notices a start of therapy could be seen too late for Wi-Fi.
+        if (notices_) radio.power(p, now);
         heard_ = now;
         return;
     }
@@ -252,6 +331,7 @@ void Recorder::report(JsonObjectConst p, uint32_t now) {
         assembler_.flush();
     }
     expectedMs_ = start + flow * as11::INTERVAL_MS;
+    machineTime(expectedMs_, now);
     heard_ = now;
     first_ = false;
     assembler_.onStreamData(p);
