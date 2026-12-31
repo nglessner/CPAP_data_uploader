@@ -13,11 +13,16 @@
 #include <vector>
 
 #include "as11_push.h"
-#include "link.h"
 #include "ntp.h"
-#include "secrets_file.h"
 #include "store.h"
+#ifdef AS11_DOCK
+#include "dock/radio.h"
+#include "dock_config.h"
+#else
+#include "link.h"
+#include "secrets_file.h"
 #include "wifi_setup.h"
+#endif
 
 #ifndef HOSTNAME
 #define HOSTNAME "as11-xiao"
@@ -62,8 +67,12 @@ uint32_t lentAt = 0;                     // when the machine was asked for
 bool outOfTime;
 
 bool clear() {
+#ifdef AS11_DOCK
+    return dock::radio::canUpload();
+#else
     machine::Status m = machine::status();
     return wifi::joined() && ntp::synced() && !m.therapy && !m.streaming;
+#endif
 }
 
 // Asked before letting go of the machine: away from home there is no server.
@@ -169,7 +178,9 @@ const char* round() {
             bool found = serverFound();
             lentAt = millis();
             if (!found) problem = NO_SERVER;
+#ifndef AS11_DOCK
             else if (!machine::lend(LEND_MS)) problem = IN_USE;
+#endif
             if (problem) break;
             lent = true;
         }
@@ -193,7 +204,9 @@ const char* round() {
         done[name] = size;
     }
     esp_http_client_cleanup(client);
+#ifndef AS11_DOCK
     if (lent) machine::takeBack();
+#endif
     return problem;
 }
 
@@ -201,7 +214,12 @@ void task(void*) {
     uint32_t triedAt = 0, wait = 0;
     for (;;) {
         delay(5000);
-        if (clear() && machine::status().quiet && millis() - triedAt >= wait) {
+#ifdef AS11_DOCK
+        bool ready = clear();
+#else
+        bool ready = clear() && machine::status().quiet;
+#endif
+        if (ready && millis() - triedAt >= wait) {
             const char* problem = round();
             note = problem ? problem : "all sent";
             if (!problem) okAt = millis();

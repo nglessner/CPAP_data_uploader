@@ -34,3 +34,9 @@ jobs:
         run: |
           cp include/secrets.h.example include/secrets.h
           pio run -e xiao
+
+      - name: Build the CAN dock and check what it can send
+        working-directory: xiao-recorder
+        run: |
+          pio run -e dock -e dock_listen -e dock_bench
+          python host/check_dock.py --all

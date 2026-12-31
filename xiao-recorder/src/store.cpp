@@ -9,11 +9,18 @@
 #include <unistd.h>
 #include <vector>
 
+#ifdef AS11_DOCK
+#include "dock/card.h"
+#include <atomic>
+#endif
+
 namespace store {
 namespace {
 
+#ifndef AS11_DOCK
 // The Sense board's card slot.
 constexpr int PIN_CS = 21, PIN_SCK = 7, PIN_MISO = 8, PIN_MOSI = 9;
+#endif
 constexpr uint32_t SYNC_MS = 10000;      // the most a power cut can lose
 constexpr uint32_t FILE_MS = 3600000;
 constexpr uint32_t RETRY_MS = 5000;
@@ -24,6 +31,9 @@ struct Record {
     uint8_t data[];
 };
 
+#ifdef AS11_DOCK
+std::atomic<uint32_t> writerBeat{0};
+#endif
 QueueHandle_t queue;
 SemaphoreHandle_t readers;
 volatile bool cardOk = false;
@@ -58,8 +68,12 @@ void push(const char* tag, const void* body, size_t len) {
 
 bool mount() {
     while (xSemaphoreTake(readers, pdMS_TO_TICKS(1000)) != pdTRUE) esp_task_wdt_reset();
+#ifdef AS11_DOCK
+    bool ok = dock::card::mount();
+#else
     SD.end();
     bool ok = SD.begin(PIN_CS, SPI, 20000000, "/sd", 5, false);
+#endif
     xSemaphoreGive(readers);
     if (!ok) return false;
     if (mkdir(DIR, 0777) && errno != EEXIST) return false;
@@ -108,6 +122,9 @@ void untilOk(bool ok) {
         cardOk = false;
         errors = errors + 1;
         esp_task_wdt_reset();
+#ifdef AS11_DOCK
+        writerBeat.store(millis());
+#endif
         Serial.printf("[store] card error (errno %d), retrying\n", errno);
         ok = recover();
         if (!ok) vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
@@ -123,6 +140,22 @@ void writer(void*) {
     uint32_t mountTried = millis();
     for (;;) {
         esp_task_wdt_reset();
+#ifdef AS11_DOCK
+        writerBeat.store(millis());
+#endif
+#ifdef AS11_DOCK
+        if (cardOk && digitalRead(dock::card::DETECT) == HIGH) {
+            delay(50);
+            if (digitalRead(dock::card::DETECT) == HIGH) {
+                cardOk = false;
+                closeFile();
+                xSemaphoreTake(readers, portMAX_DELAY);
+                dock::card::off();
+                xSemaphoreGive(readers);
+                if (!unsynced.empty()) untilOk(false);
+            }
+        }
+#endif
         Record* r = nullptr;
         bool got = xQueueReceive(queue, &r, pdMS_TO_TICKS(1000)) == pdTRUE;
         if (got && r) {
@@ -142,7 +175,7 @@ void writer(void*) {
         if (!unsynced.empty() && (end || millis() - syncedAt > SYNC_MS || unsynced.size() >= 60)) untilOk(sync());
         if (end) {
             closeFile();
-            freeBytes = SD.totalBytes() - SD.usedBytes();
+            if (cardOk) freeBytes = SD.totalBytes() - SD.usedBytes();
         }
         pending = unsynced.size();
         if (!cardOk && millis() - mountTried > RETRY_MS) {
@@ -154,15 +187,30 @@ void writer(void*) {
 
 }  // namespace
 
-void begin() {
+bool begin() {
     snprintf(bootId, sizeof bootId, "%08x", (unsigned)esp_random());
     readers = xSemaphoreCreateMutex();
+#ifdef AS11_DOCK
+    writerBeat.store(millis());
+    pinMode(dock::card::DETECT, INPUT_PULLUP);
+    dock::card::off();
+#else
     SPI.begin(PIN_SCK, PIN_MISO, PIN_MOSI, PIN_CS);
+#endif
     static StaticQueue_t control;
-    queue = xQueueCreateStatic(QUEUE_DEPTH, sizeof(Record*),
-                               (uint8_t*)ps_malloc(QUEUE_DEPTH * sizeof(Record*)), &control);
-    xTaskCreatePinnedToCore(writer, "store", 6144, nullptr, 3, nullptr, 1);
+    auto* slots = (uint8_t*)ps_malloc(QUEUE_DEPTH * sizeof(Record*));
+    if (!readers || !slots) return false;
+    queue = xQueueCreateStatic(QUEUE_DEPTH, sizeof(Record*), slots, &control);
+    return queue && xTaskCreatePinnedToCore(writer, "store", 6144, nullptr, 3, nullptr, 1) == pdPASS;
 }
+
+#ifdef AS11_DOCK
+bool writerHealthy() {
+    uint32_t beat = writerBeat.load();
+    // Include card discharge, mount and the 5 second retry delay.
+    return millis() - beat < 10000;
+}
+#endif
 
 Reader::Reader() { xSemaphoreTake(readers, portMAX_DELAY); }
 Reader::~Reader() { xSemaphoreGive(readers); }
@@ -179,7 +227,11 @@ void time(uint64_t machineMs, uint64_t utcMs) {
 
 void endSession() {
     Record* none = nullptr;
+#ifdef AS11_DOCK
+    if (xQueueSend(queue, &none, 0) != pdTRUE) dropped = dropped + 1;
+#else
     xQueueSend(queue, &none, pdMS_TO_TICKS(1000));
+#endif
 }
 
 const char* bootName() { return bootId; }
