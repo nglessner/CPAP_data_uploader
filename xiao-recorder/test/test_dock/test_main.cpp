@@ -380,7 +380,13 @@ static void test_a_reply_older_than_the_last_tick_does_not_skip_a_wait() {
     f.rec.tick(620);
     f.stream(11, 630);
     uint32_t t = 630;
-    for (; f.calls.back() != Read::State; f.rec.tick(t += 100)) f.samples(11, t, "000");
+    for (; f.count(Read::State) < 2; f.rec.tick(t += 200)) {
+        char start[40];
+        snprintf(start, sizeof start, "2028-02-01T01:02:%02u.%03uZ", unsigned(t / 1000), unsigned(t % 1000));
+        f.send(string(R"({"method":"StreamData","params":{"streamId":11,"startTime":")") + start +
+               R"(","intervalMs":40,"data":[{"PatientFlow":[1,2,3,4,5]},{"MaskPressure":[5,4,3,2,1]}]}})", t);
+        TEST_ASSERT_TRUE(t < 12000);
+    }
     TEST_ASSERT_TRUE(f.rec.streaming());
     while (f.rec.streaming()) f.rec.tick(++t);
     int asked = f.count(Read::Stream);
