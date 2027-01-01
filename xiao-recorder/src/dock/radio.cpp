@@ -111,9 +111,13 @@ void task(void*) {
     Networks networks{};
     if (setupEnabled) portal::load(networks);
     JoinOrder order;
-    bool active = false, stopping = false;
+    bool active = false, stopping = false, report = false, rest = false;
     uint32_t session = 0;
     for (;;) {
+        // A report can follow standby before this task has seen a pause.
+        bool now = live() && reporting.load();
+        if (now && !report) rest = true;
+        report = now;
         const Network* n = nullptr;
         uint32_t wanted = requested.load();
         if (wanted && (!setupOpen(wanted, live(), millis()) ||
@@ -136,8 +140,9 @@ void task(void*) {
                     order = {};
                 }
             }
-        } else if (!active && !live()) {
+        } else if (!active && (rest || !live())) {
             order.rest();
+            rest = false;
         } else if (!active) {
             if (wanted) {
                 active = true;

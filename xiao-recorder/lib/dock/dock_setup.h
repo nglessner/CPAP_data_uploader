@@ -102,8 +102,8 @@ struct JoinOrder {
         return true;
     }
     void joined() { stay = true; }
-    // While the radio may not be on. A fault report has time for one or two
-    // networks: begin at once, with the last one if it worked, else go on.
+    // While the radio may not be on, and before a fault report. That has time for
+    // one or two networks: begin at once, with the last one if it worked, else go on.
     void rest() {
         if (stay) index = trying;
         retryMs = 0;

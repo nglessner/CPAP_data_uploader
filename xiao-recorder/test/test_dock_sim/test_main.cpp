@@ -895,6 +895,31 @@ CASE(test_a_report_does_not_wait_for_an_earlier_join) {
     CHECK(until([] { return !reports().empty(); }, 10));
 }
 
+// The radio task may see no pause between standby and a report. That depends
+// on the moment within the main loop's 20 ms.
+static double moment = 0;
+static void reportRightAfterStandby() {
+    dock::Networks list{};
+    for (const char* name : {"phone", "office", "home"}) {
+        dock::Network n{};
+        strcpy(n.ssid, name);
+        strcpy(n.password, "invented-pass");
+        CHECK(list.save(n));
+    }
+    nvs["network"].assign((const char*)&list, sizeof list);
+    wifi.around["home"] = "invented-pass";
+    started();
+    CHECK(until([] { return wifi.up; }, 200));
+    run(300);
+    run(moment);
+    busError(96);
+    CHECK(until([] { return !reports().empty(); }, 10));
+}
+static void test_a_report_right_after_standby_joins_the_same_network() {
+    for (moment = 0; moment < 0.02; moment += 0.006)
+        TEST_ASSERT_EQUAL(0, isolated("report right after standby", reportRightAfterStandby));
+}
+
 CASE(test_no_wifi_for_a_report_without_a_server) {
     home();
     noServer = true;
@@ -1008,6 +1033,7 @@ int main(int, char**) {
     RUN_TEST(test_a_report_first_tries_the_network_that_worked);
     RUN_TEST(test_every_saved_network_gets_its_turn_for_a_report);
     RUN_TEST(test_a_report_does_not_wait_for_an_earlier_join);
+    RUN_TEST(test_a_report_right_after_standby_joins_the_same_network);
     RUN_TEST(test_no_wifi_for_a_report_without_a_server);
     RUN_TEST(test_a_hold_also_ends_a_card_report);
     RUN_TEST(test_a_dock_powered_on_a_desk_reports_nothing);
