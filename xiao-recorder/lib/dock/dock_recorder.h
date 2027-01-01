@@ -11,7 +11,7 @@ namespace dock {
 enum class Fault { None, Send, Transport };
 
 struct Sink {
-    virtual void inhibitRadio() = 0;
+    virtual void inhibitRadio(bool always) = 0;  // else only what needs standby
     virtual bool request(Read op, uint32_t id) = 0;
     virtual void block(const as11::Bytes& bytes, uint64_t endMs, bool full) = 0;
     virtual void event(const std::string& json) = 0;

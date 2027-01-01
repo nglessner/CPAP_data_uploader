@@ -175,8 +175,22 @@ isolation still need a scope and dummy peer. `SIM_CARD=<folder>
   does not carry it over CAN. It goes into the recording blocks, which the
   server needs, and nowhere else.
 - `STAT` records on the card hold the dock's own state: why it stopped,
-  reset cause, counters, supply. They are uploaded with the recordings,
-  after a lockout at the next power-up. `host/card_report.py` shows them.
+  reset cause, counters, supply. They are uploaded with the recordings.
+  `host/card_report.py` shows them.
+- **Fault reports are the one use of Wi-Fi outside standby.** A dock that
+  stopped, a card that stays unusable for a minute and a supply that
+  stayed low for a minute each send one status record under 1 KB at once.
+  It goes to the same server as a small file of its own, numbered down
+  from 9999. Nothing else is sent, and setup stays closed.
+  - After a stop the CAN driver is off and U3 asleep before Wi-Fi starts.
+  - No try within five minutes of power-up or a start of therapy, or
+    without a minute of steady supply. A try lasts at most 30 s. There are
+    three, 15 minutes apart. A supply dip, a CAN error or waiting messages
+    end a try.
+  - A reset in the middle of a try uses one up. After a brownout there are
+    none.
+  - Holding the button, or powering the dock away from an AirSense, is no
+    fault. Trouble it survives waits for the next upload.
 - IO4 is judged against the reading at boot and a floor for this board.
   Set `SUPPLY_FLOOR_MV` in `dock_secrets.h` from a measurement with Wi-Fi
   on. The default of 210 is a guess. A sag only turns Wi-Fi off.
@@ -185,9 +199,11 @@ isolation still need a scope and dummy peer. `SIM_CARD=<folder>
   eligible for qualification. Holding SERVICE (IO44) for two seconds
   stops CAN for this boot. A button held at boot is ignored until
   released. The LED stays dark by itself. For ten seconds after a press it
-  flashes slowly when ready, faster for a missing card and fastest on a
-  fault. Double flashes mean travel setup is available. A steady light
-  means the setup page is open.
+  gives one short flash at a time when ready, or slow blinks to count: 2
+  for a stopped dock, 3 for the card, 4 for Wi-Fi or uploads. Quick double
+  flashes mean travel setup is available. A steady light means the setup
+  page is open. Only a stop that could not be reported lights up by
+  itself, from 12 to 20 hours after it, each day.
 - Card CS is IO1. IO2 low powers the card. IO43 is the detect switch.
   Check polarity, rail timing and write recovery on the bench. The
   existing record format is reused, with no stored-night fetch.
@@ -196,7 +212,7 @@ isolation still need a scope and dummy peer. `SIM_CARD=<folder>
   readings and stable IO4 voltage. The proposed thresholds and 7 dBm
   transmit cap need measurement. Radio eligibility begins at 60 seconds
   and upload eligibility at 15 minutes. A start or uncertainty revokes
-  permission. Brief overlap is possible. Without a same-boot NTP fix,
+  permission, except for a fault report. Brief overlap is possible. Without a same-boot NTP fix,
   raw logs can lack a UTC anchor.
 
 ### Bench tools

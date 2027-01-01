@@ -12,6 +12,7 @@
 #include "dock_can.h"
 #include "frame.h"
 #include "push.h"
+#include "report.h"
 
 // ---------------------------------------------------------------- tasks
 
@@ -116,6 +117,11 @@ void fail(const char* file, int line, const std::string& what) {
     _Exit(1);
 }
 void run(double s) { runUntil(clockUs + uint64_t(s * 1e6)); }
+void skip(double hours) {
+    clockUs += uint64_t(hours * 3600e6);
+    for (auto& t : tasks) t->fed = clockUs;
+    run(5);
+}
 bool until(std::function<bool()> done, double s) {
     uint64_t end = clockUs + uint64_t(s * 1e6);
     while (!done() && clockUs < end) runUntil(std::min(end, clockUs + 1000));
@@ -194,6 +200,9 @@ AirSense airsense;
 std::vector<std::string> requests;
 Card card;
 Wifi wifi;
+Cloud cloud;
+bool uploadFails = false, noServer = false;
+uint32_t unread = 0;
 std::map<std::string, std::string> nvs;
 
 namespace {
@@ -290,7 +299,7 @@ esp_err_t twai_receive(twai_message_t* out, TickType_t t) {
     if (received.empty() && !block(ticks(t), [] { return !received.empty(); })) return ESP_ERR_TIMEOUT;
     *out = received.front();
     received.pop_front();
-    can.msgs_to_rx = received.size();
+    can.msgs_to_rx = received.size() + unread;
     return ESP_OK;
 }
 esp_err_t twai_get_status_info(twai_status_info_t* out) { *out = can; return installed ? ESP_OK : ESP_ERR_INVALID_STATE; }
@@ -332,7 +341,7 @@ void deliver(const Frame& f) {
     m.data_length_code = f.data.size();
     memcpy(m.data, f.data.data(), f.data.size());
     received.push_back(m);
-    can.msgs_to_rx = received.size();
+    can.msgs_to_rx = received.size() + unread;
 }
 
 // The AirSense's transmitter. Unacknowledged it repeats the frame, first with
@@ -670,7 +679,76 @@ int simTimeOfDay(timeval* tv) {
     tv->tv_usec = ms % 1000 * 1000;
     return 0;
 }
-namespace push { void begin() { sim::pushing = true; } }
+namespace push {
+// The real one also sends the card's files, which needs a real file system.
+bool begin() {
+    if (sim::noServer) return false;
+    sim::pushing = true;
+    sim::spawn("push", [] { for (;;) { delay(1000); dock::report::send(); } }, 1);
+    return true;
+}
+Status status() { return {"", 0, 0, 0, sim::uploadFails}; }
+}
+
+struct SimClient { esp_http_client_config_t config; std::string url, token, body; int status = 0; };
+extern "C" esp_err_t esp_crt_bundle_attach(void*) { return ESP_OK; }
+esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t* c) {
+    CHECK(c->method == HTTP_METHOD_POST && c->disable_auto_redirect && c->crt_bundle_attach && c->timeout_ms <= 10000);
+    return new SimClient{*c};
+}
+esp_err_t esp_http_client_cleanup(esp_http_client_handle_t h) { delete h; return ESP_OK; }
+esp_err_t esp_http_client_set_header(esp_http_client_handle_t h, const char* name, const char* value) {
+    CHECK(!strcmp(name, "Authorization"));
+    h->token = value;
+    return ESP_OK;
+}
+esp_err_t esp_http_client_set_url(esp_http_client_handle_t h, const char* url) { h->url = url; return ESP_OK; }
+esp_err_t esp_http_client_set_post_field(esp_http_client_handle_t h, const char* data, int size) {
+    h->body.assign(data ? data : "", size);
+    return ESP_OK;
+}
+int esp_http_client_get_status_code(esp_http_client_handle_t h) { return h->status; }
+esp_err_t esp_http_client_perform(esp_http_client_handle_t h) {
+    CHECK(wifi.up && h->token == "Bearer sim-token");
+    ++cloud.requests;
+    uint32_t association = associations;
+    delay(cloud.up ? cloud.takes * 1000 : h->config.timeout_ms);
+    if (!cloud.up || association != associations || !wifi.up) return ESP_FAIL;
+    // As Sleep.Api does it: append at the size it has, and always say the size.
+    const std::string base = "https://sleep.example/api/recorder/sim-dock/files/";
+    size_t query = h->url.find("?offset=");
+    CHECK(!h->url.compare(0, base.size(), base) && query == base.size() + 17);
+    std::string name = h->url.substr(base.size(), 17);
+    CHECK(name.substr(8, 1) == "-" && name.substr(13) == ".log");
+    std::string answer = "{}";
+    h->status = cloud.refuses;
+    if (!h->status) {
+        std::string& file = cloud.files[name];
+        bool fits = h->body.empty() || strtoul(h->url.c_str() + query + 8, nullptr, 10) == file.size();
+        if (fits) file += h->body;
+        h->status = fits ? 200 : 409;
+        answer = "{\"size\":" + std::to_string(file.size()) + "}";
+        if (!h->body.empty() && cloud.loseAnswer) { cloud.loseAnswer = false; return ESP_FAIL; }
+    }
+    esp_http_client_event_t e{HTTP_EVENT_ON_DATA, &answer[0], (int)answer.size()};
+    return h->config.event_handler(&e);
+}
+namespace sim {
+std::vector<std::string> reports() {
+    std::vector<std::string> out;
+    for (auto& f : cloud.files) {
+        const std::string& s = f.second;
+        uint32_t n, crc;
+        if (s.empty()) continue;
+        CHECK(s.size() > 12 && s.size() <= 1024);
+        memcpy(&n, &s[0], 4);
+        memcpy(&crc, &s[4], 4);
+        CHECK(8 + n == s.size() && as11::crc32((const uint8_t*)&s[8], n) == crc && !s.compare(8, 4, "STAT"));
+        out.push_back(s.substr(12));
+    }
+    return out;
+}
+}
 
 bool Preferences::begin(const char* space, bool readOnly) {
     CHECK(!strcmp(space, "dock-wifi"));

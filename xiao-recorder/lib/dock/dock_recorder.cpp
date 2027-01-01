@@ -59,7 +59,7 @@ void Recorder::finish() {
 
 void Recorder::stop(Fault reason) {
     if (fault_ != Fault::None) return;
-    sink_.inhibitRadio();
+    sink_.inhibitRadio(true);
     radio.uncertain();
     fault_ = reason;
     waiting_ = 0;
@@ -80,7 +80,7 @@ void Recorder::miss(Read op, uint32_t now) {
 
 void Recorder::setState(State value, uint32_t now) {
     if (waiting_ && pending_ == Read::State) stateChanged_ = true;
-    if (value != State::Standby) sink_.inhibitRadio();
+    if (value != State::Standby) sink_.inhibitRadio(value == State::Therapy && state_ != value);
     radio.state(value, now);
     if (state_ != value) {
         // An event can overtake a stream reply. Retire its ID immediately.

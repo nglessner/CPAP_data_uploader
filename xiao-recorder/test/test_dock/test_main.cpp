@@ -171,8 +171,8 @@ struct Fake : Sink {
     vector<string> marks;
     int ends = 0;
     bool fail = false;
-    int revocations = 0;
-    void inhibitRadio() override { ++revocations; }
+    int revocations = 0, always = 0;
+    void inhibitRadio(bool a) override { ++revocations; always += a; }
     Drain rx;
     Recorder rec{*this};
     bool request(Read op, uint32_t id) override {
@@ -595,6 +595,21 @@ static void test_standby_to_therapy_preempts_power() {
     TEST_ASSERT_FALSE(f.rec.radio.allow(2100));
 }
 
+static void test_only_a_new_start_of_therapy_ends_a_fault_report() {
+    Fake f;
+    f.open("Standby");
+    f.state("Therapy", 2000);
+    TEST_ASSERT_EQUAL(1, f.always);
+    f.state("Therapy", 2015);  // not a new start, so a fault report may go on
+    f.state("Ramp", 2016);
+    TEST_ASSERT_EQUAL(3, f.revocations);
+    TEST_ASSERT_EQUAL(1, f.always);
+    f.state("Therapy", 2017);
+    TEST_ASSERT_EQUAL(2, f.always);
+    f.rec.stop();
+    TEST_ASSERT_EQUAL(3, f.always);
+}
+
 static void test_dominant_line_requires_no_intervening_edges() {
     DominantMonitor m;
     TEST_ASSERT_FALSE(m.stuck(true, 0, 0));
@@ -871,6 +886,64 @@ static void test_supply_needs_a_steady_plausible_start() {
     TEST_ASSERT_EQUAL(238, moving.baseline());
 }
 
+static void test_fault_reports_stay_few() {
+    using Kind = FaultReport::Kind;
+    uint32_t kept = 0;
+    FaultReport f(kept);
+    uint32_t now = 0;
+    // One pass a second. How often a try started.
+    auto hours = [&](double h, bool present, bool works) {
+        int tries = 0;
+        for (uint32_t end = now + h * 3600000; now < end; now += 1000) {
+            f.lasting(Kind::Card, present, now);
+            bool was = f.trying();
+            if (f.update(true, true, now) && !was) ++tries;
+            if (f.trying() && works) f.sent();
+        }
+        return tries;
+    };
+    TEST_ASSERT_EQUAL(1, hours(11.9, true, true));   // once for trouble that goes on
+    TEST_ASSERT_EQUAL(0, kept);                      // that says nothing about resets
+    TEST_ASSERT_EQUAL(1, hours(6, true, true));      // and again half a day later
+    TEST_ASSERT_EQUAL(0, hours(0.5, false, true));
+    TEST_ASSERT_EQUAL(0, hours(2, true, true));      // not each time it comes back
+    TEST_ASSERT_EQUAL(3, hours(15, true, false));
+    TEST_ASSERT_TRUE(f.gaveUp());
+    TEST_ASSERT_EQUAL(0, kept);
+    f.stopped();
+    TEST_ASSERT_FALSE(f.gaveUp());
+    TEST_ASSERT_EQUAL(3, hours(5, false, false));
+    TEST_ASSERT_TRUE(f.gaveUp() && f.due(Kind::Stop));
+    TEST_ASSERT_EQUAL(3, kept);
+
+    // Cut off by a reset in the middle of a card report, and again after that.
+    kept = 0;
+    FaultReport first(kept);
+    for (now = 0; !first.trying(); now += 1000) {
+        first.lasting(Kind::Card, true, now);
+        first.update(true, true, now);
+    }
+    TEST_ASSERT_EQUAL(1, kept);
+    for (uint32_t used = 1; used <= 3; ++used) {
+        FaultReport next(kept);
+        next.stopped();
+        bool tried = false;
+        for (now = 0; now < 600000 && !tried; now += 1000) tried = next.update(true, true, now);
+        TEST_ASSERT_EQUAL(used < 3, tried);
+    }
+    kept = 0xdeadbeef;  // memory that did not survive
+    FaultReport garbage(kept);
+    garbage.stopped();
+    for (now = 0; now < 7200000; now += 1000) TEST_ASSERT_FALSE(garbage.update(true, true, now));
+}
+
+static void test_fault_types() {
+    for (auto gate : {"bus-off", "bus-errors", "stuck-dominant", "send-failed"})
+        TEST_ASSERT_EQUAL_STRING("bus", faultType(gate));
+    TEST_ASSERT_EQUAL_STRING("supply", faultType("supply"));
+    for (auto gate : {"reset", "receive-loss", "radio"}) TEST_ASSERT_EQUAL_STRING("dock", faultType(gate));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_only_fixed_reads_can_leave);
@@ -891,6 +964,7 @@ int main(int, char**) {
     RUN_TEST(test_radio_requires_continuous_evidence);
     RUN_TEST(test_end_to_end_power_and_lost_evidence);
     RUN_TEST(test_standby_to_therapy_preempts_power);
+    RUN_TEST(test_only_a_new_start_of_therapy_ends_a_fault_report);
     RUN_TEST(test_dominant_line_requires_no_intervening_edges);
     RUN_TEST(test_button_tap_and_bounce);
     RUN_TEST(test_setup_window);
@@ -905,5 +979,7 @@ int main(int, char**) {
     RUN_TEST(test_startup_ack_precedes_discovery);
     RUN_TEST(test_supply_allows_the_boards_own_load);
     RUN_TEST(test_supply_needs_a_steady_plausible_start);
+    RUN_TEST(test_fault_reports_stay_few);
+    RUN_TEST(test_fault_types);
     return UNITY_END();
 }

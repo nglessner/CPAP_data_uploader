@@ -16,6 +16,7 @@ namespace sim {
 
 void run(double seconds);                 // of virtual time
 bool until(std::function<bool()> done, double seconds);
+void skip(double hours);                  // time that nobody uses, for a dock at rest
 void at(double seconds, std::function<void()> what);  // from now
 void spawn(const char* name, std::function<void()> body, int priority);
 void boot();                              // setup(), then loop() for ever
@@ -27,6 +28,7 @@ extern uint32_t supplyMv;
 extern double loopHang;                   // seconds the loop task stands still, once
 extern bool button;
 extern esp_reset_reason_t reset;
+uint32_t& keptTries();                    // what RTC memory kept over the reset
 bool standby();                           // U3 asleep: STB low
 bool pinLatched();                        // IO6 held by GPIO, not by TWAI
 extern double litAt;                      // when the light was last on, or -1
@@ -40,6 +42,7 @@ extern uint32_t acknowledged;             // frames of others, by the dock
 extern uint32_t arbitrationsLost;         // by the dock
 extern bool spoilLosses;                  // a bus error follows each lost arbitration
 extern bool heldDominant;
+extern uint32_t unread;                   // more frames that the driver claims to hold
 void busError(int count = 1);
 void raise(uint32_t alerts);
 
@@ -89,6 +92,20 @@ struct Wifi {
 };
 extern Wifi wifi;
 extern bool pushing;
+extern bool uploadFails;                  // the last routine upload did
+extern bool noServer;                     // none is configured
+
+// ---- the Sleep server, for fault reports
+struct Cloud {
+    bool up = true;
+    int refuses = 0;                      // answers this status to everything
+    bool loseAnswer = false;              // keeps the next record but is not heard
+    double takes = 0.3;                   // seconds for a request
+    uint32_t requests = 0;
+    std::map<std::string, std::string> files;
+};
+extern Cloud cloud;
+std::vector<std::string> reports();       // the JSON of each record it has
 extern std::map<std::string, std::string> nvs;
 
 struct Answer { esp_err_t result; int status; std::string body; bool served; };

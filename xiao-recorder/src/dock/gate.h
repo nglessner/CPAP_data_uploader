@@ -18,6 +18,8 @@ class GateDriver {
     static void trip(const char* why);
     static const char* reason();
     static bool armed();
+    static bool asleep();       // stopped for good, with U3 in standby
+    static uint32_t backlog();  // frames the driver holds, as of the last check
     static bool request(Read op, uint32_t id);
 
 #if defined(DOCK_LISTEN_ONLY) || defined(DOCK_DUMMY_BUS)

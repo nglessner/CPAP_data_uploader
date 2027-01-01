@@ -12,9 +12,10 @@ struct Status {
     int http;                // the last answer, 0 if there was none
     uint32_t sent;           // bytes since boot
     uint32_t okAt;           // millis() of the last complete round, 0 if none
+    bool failed;             // the last round could not send
 };
 
-void begin();
+bool begin();    // false when it can't send
 Status status();
 
 }  // namespace push

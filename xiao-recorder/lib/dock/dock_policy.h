@@ -148,4 +148,57 @@ class RadioPolicy {
     uint32_t stateAt_ = 0, powerAt_ = 0, voltageAt_ = 0, since_ = 0;
 };
 
+// Which part is in trouble, for a reader who doesn't know the gate reasons.
+const char* faultType(const char* gate);
+
+// When a fault may be sent at once, also while the AirSense runs or when its
+// state is unknown. One short record a try. Everything else waits for RadioPolicy.
+class FaultReport {
+  public:
+    enum Kind : uint8_t { Stop, Card, Supply, KINDS };  // the most urgent first
+    // The blower and heater draw most just after a start.
+    static constexpr uint32_t QUIET_MS = 300000;
+    static constexpr uint32_t STEADY_MS = 60000;   // of good supply before a try
+    static constexpr uint32_t TRY_MS = 30000, AGAIN_MS = 900000;
+    static constexpr uint32_t LASTING_MS = 60000;  // shorter trouble is not reported
+    static constexpr uint32_t REPEAT_MS = 43200000;
+    static constexpr unsigned TRIES = 3;
+
+    // `kept` survives a reset. It counts the tries after a stop and any try
+    // that a reset cut short, so a dock that Wi-Fi resets gives up. Any other
+    // value than a small one also means no tries.
+    explicit FaultReport(uint32_t& kept) : kept_(kept) {}
+
+    void therapyStarted(uint32_t now) { quiet_ = true; quietAt_ = now; end(); }
+    // True once the trouble has lasted and is new: put it into words now.
+    bool lasting(Kind kind, bool present, uint32_t now);
+    void stopped();  // nothing else matters any more
+    // Call every pass. True while Wi-Fi may be on for a report.
+    bool update(bool supplyOk, bool undisturbed, uint32_t now);
+    void sent() { if (trying_) items_[current_].due = false; end(); }
+
+    bool trying() const { return trying_; }
+    Kind current() const { return current_; }
+    bool due(Kind kind) const { return items_[kind].due; }
+    bool gaveUp() const;
+
+  private:
+    struct Item { bool present, due, told; unsigned tries; uint32_t since, toldAt; };
+    bool left(Kind kind) const { return (kind == Stop ? kept_ : items_[kind].tries) < TRIES; }
+    void begin(Kind kind, uint32_t now);
+    void end();
+    uint32_t& kept_;
+    Item items_[KINDS] = {};
+    Kind current_ = Stop;
+    bool trying_ = false, quiet_ = true, resting_ = false, steady_ = false;
+    uint32_t quietAt_ = 0, triedAt_ = 0, steadyAt_ = 0;
+};
+
+// Blinks slow enough to count, then a pause. Zero means no trouble.
+inline bool blinking(unsigned code, uint32_t elapsed) {
+    if (!code) return elapsed % 1500 < 50;
+    uint32_t at = elapsed % (code * 600 + 1400);
+    return at < code * 600 && at % 600 < 300;
+}
+
 }  // namespace dock
