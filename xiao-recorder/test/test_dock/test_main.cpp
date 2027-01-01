@@ -398,6 +398,30 @@ static void test_a_reply_older_than_the_last_tick_does_not_skip_a_wait() {
     TEST_ASSERT_EQUAL(asked + 1, f.count(Read::Stream));
 }
 
+// Wi-Fi needs proof of standby that is never three seconds old.
+static void test_unanswered_questions_do_not_delay_the_state_poll() {
+    Fake f;
+    f.rec.begin(0);
+    size_t seen = 0;
+    uint32_t asked = 0, last = 0, longest = 0;
+    for (uint32_t t = 1; t < 1800000; ++t) {
+        f.rec.tick(t);
+        if (f.calls.size() != seen) {
+            seen = f.calls.size();
+            asked = t;
+            if (f.calls.back() == Read::State) {
+                if (last > 60000) longest = std::max(longest, t - last);
+                last = t;
+            }
+        }
+        if (t != asked + 12) continue;
+        if (f.calls.back() == Read::State) f.reply(R"({"FGState":"Standby"})", t);
+        else if (f.calls.back() != Read::Serial && f.calls.back() != Read::Subscribe) f.refuse(t);
+    }
+    TEST_ASSERT_TRUE(f.count(Read::Serial) > 20 && f.count(Read::Subscribe) > 20);
+    TEST_ASSERT_TRUE(longest >= 2000 && longest <= 2501);
+}
+
 static void test_records_without_a_serial_and_never_mixes_one() {
     Fake f;
     f.rec.begin(0);
@@ -860,6 +884,7 @@ int main(int, char**) {
     RUN_TEST(test_a_refused_stream_is_asked_for_again);
     RUN_TEST(test_a_bad_state_reply_does_not_end_the_session);
     RUN_TEST(test_a_reply_older_than_the_last_tick_does_not_skip_a_wait);
+    RUN_TEST(test_unanswered_questions_do_not_delay_the_state_poll);
     RUN_TEST(test_records_without_a_serial_and_never_mixes_one);
     RUN_TEST(test_status_names_no_machine);
     RUN_TEST(test_silent_peer_is_asked_less_and_less);

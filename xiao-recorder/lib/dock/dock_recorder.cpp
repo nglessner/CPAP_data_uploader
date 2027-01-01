@@ -120,8 +120,9 @@ void Recorder::next(uint32_t now) {
     // The radio needs fresh proof of standby. While recording, the stream and
     // the stop notice say more than a poll, and every frame sent is a risk.
     else if (now - polled_ >= (streaming_ ? 10000u : 2000u) && due(Read::State, now)) ask(Read::State, now);
-    // Last, right after an answer to the poll: unanswered, these take a second,
-    // and the proof of standby may not get older than three.
+    // Unanswered, these take a second, and the proof of standby may not get
+    // three seconds old. So only ask with time to spare before the next poll.
+    else if (now - polled_ >= 1500) return;
     else if (!need(Read::Subscribe).done && due(Read::Subscribe, now)) ask(Read::Subscribe, now);
     else if (!need(Read::Serial).done && !therapy && due(Read::Serial, now)) ask(Read::Serial, now);
 }
