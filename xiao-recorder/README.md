@@ -106,8 +106,8 @@ The record format on the card is described in `src/store.h`.
 ## Tests
 
 ```bash
-pio test -e native                            # framing and block assembly
-python3 -m unittest discover -s host          # fetch.py
+pio test -e native                            # framing, blocks and the dock
+python3 -m unittest discover -s host          # the scripts in host/
 ```
 
 `host/fake_as11.py` plays recorded minute files as a pretend AirSense 11 from a
@@ -145,10 +145,13 @@ pio test -e native
 python3 -B -m unittest discover -s host
 ```
 
-The ELF check compares linked symbols for each image. Native tests
-exercise all six request shapes across five methods, the one-stream
-protocol and qualification. Flood tests check buffering and counts.
-Timing and electrical isolation still need a scope and dummy peer.
+The ELF check compares linked symbols for each image. `test_dock` covers
+the libraries: all seven request shapes, qualification, retries and the
+power rules. `test_dock_sim` runs the dock's own sources, including the
+card writer, against an invented AirSense, bus, card and Wi-Fi on virtual
+time. It shows what the dock decides. Timing, races and electrical
+isolation still need a scope and dummy peer. `SIM_CARD=<folder>
+.pio/build/native/program` keeps the simulated card files.
 
 - `src/dock/gate.cpp` installs listen-only TWAI with U3 asleep,
   disconnects peripheral TX from IO6 and verifies the high GPIO output
@@ -157,18 +160,34 @@ Timing and electrical isolation still need a scope and dummy peer.
   during listening. Both awake builds monitor it and trip on a mismatch.
   They ignore standby RXD through a 100 µs settling delay. RX uses IO5
   and a 512-frame queue.
-- Only `dock_bench` can switch to normal after a clean startup frame or
-  3 s of uninterrupted recessive idle on a previously verified fixture.
-  It requires 230–260 mV on IO4 at startup. It sleeps U3 again while
-  changing modes. A normal controller can ACK before any request.
-  No command can change these build choices.
+- Only `dock_bench` can switch to normal, after a valid AirSense frame or
+  60 s of uninterrupted recessive idle on a previously verified fixture.
+  Errors and stray edges while listening only start the wait again. It
+  sleeps U3 again while changing modes. A normal controller can ACK
+  before any request. No command can change these build choices.
+- **Bus faults stop the dock until the next power-on:** bus-off, a held
+  line, an own frame that failed or was not acknowledged, errors that
+  reach the warning level, a controller fault, lost receive frames, a
+  stalled task. **Protocol trouble does not:** a lost reply, an error
+  reply or a quiet stream is asked for again, at once and then ever more
+  slowly, up to once a minute.
+- The dock reads `SerialNumber` with a fixed `Get`, because `GetVersion`
+  does not carry it over CAN. It goes into the recording blocks, which the
+  server needs, and nowhere else.
+- `STAT` records on the card hold the dock's own state: why it stopped,
+  reset cause, counters, supply. They are uploaded with the recordings,
+  after a lockout at the next power-up. `host/card_report.py` shows them.
+- IO4 is judged against the reading at boot and a floor for this board.
+  Set `SUPPLY_FLOOR_MV` in `dock_secrets.h` from a measurement with Wi-Fi
+  on. The default of 210 is a guess. A sag only turns Wi-Fi off.
 - `lib/dock/dock_policy.h` holds the restart and radio rules. A trip
   lasts for this boot. Only a fresh whole-chip power-on indication is
   eligible for qualification. Holding SERVICE (IO44) for two seconds
   stops CAN for this boot. A button held at boot is ignored until
-  released. LED flashes are slow when ready, faster for a missing card
-  and fastest on a fault. Double flashes mean travel setup is available.
-  A steady light means the setup page is open.
+  released. The LED stays dark by itself. For ten seconds after a press it
+  flashes slowly when ready, faster for a missing card and fastest on a
+  fault. Double flashes mean travel setup is available. A steady light
+  means the setup page is open.
 - Card CS is IO1. IO2 low powers the card. IO43 is the detect switch.
   Check polarity, rail timing and write recovery on the bench. The
   existing record format is reused, with no stored-night fetch.
@@ -179,6 +198,16 @@ Timing and electrical isolation still need a scope and dummy peer.
   and upload eligibility at 15 minutes. A start or uncertainty revokes
   permission. Brief overlap is possible. Without a same-boot NTP fix,
   raw logs can lack a UTC anchor.
+
+### Bench tools
+
+Read `--help` first. Both need a free slcan adapter and an OK.
+
+- `host/airsense_sim.py` stands in for an AirSense on a dummy bus, for
+  soak tests and faults. It needs the adapter's stock firmware, which
+  acknowledges everything: never put it on a bus with an AirSense.
+- `host/can_night.py` measures lost replies and stalls over one night on
+  a real AirSense. It sends requests all night.
 
 ### Wi-Fi setup on the isolated bench
 

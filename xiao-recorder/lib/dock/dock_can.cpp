@@ -61,6 +61,11 @@ bool sendRead(Read op, uint32_t id, Output output) {
             method = "StartStream";
             params = R"(,"params":{"dataIds":["_HCL","_HTL","_APC","_ATC","_PCS","_TCS","_CUR","_HPT"],"sampleIntervalMs":1000,"reportIntervalMs":1000})";
             break;
+        case Read::Serial:
+            // GetVersion does not carry it over CAN. Same read as over Bluetooth.
+            method = "Get";
+            params = R"(,"params":["SerialNumber"])";
+            break;
         default: return false;
     }
     char body[320];

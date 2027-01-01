@@ -16,7 +16,8 @@ struct Frame {
     bool extended, remote;
 };
 
-enum class Read : uint8_t { Version, Clock, State, Subscribe, Stream, Power };
+enum class Read : uint8_t { Version, Clock, State, Subscribe, Stream, Power, Serial };
+constexpr size_t READS = 7;
 // Only these fixed operations cross the sender boundary. No method, JSON,
 // parameters, arbitration ID or frame flags are supplied by the caller.
 using Output = bool (*)(const Frame&);

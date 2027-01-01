@@ -4,11 +4,18 @@
 
 namespace dock {
 
-// One instance per boot, owned by the RX task. A quiet bus is acceptable
-// only on a fixture independently verified at the configured rate.
+// When a listening dock may take part in the bus. One instance per boot,
+// owned by the RX task.
+//
+// Listening cannot disturb anything, so nothing heard here is a fault. While
+// nobody acknowledges it, a starting AirSense sends error flags and repeats
+// itself. Errors, stray edges and unknown frames only start the wait again.
 class Qualification {
   public:
-    enum class Result { Observe, Normal, Fault };
+    // Longer than the AirSense is expected to take from power to its first
+    // frame. Asking a machine that is still starting would go unacknowledged
+    // and end the night. To be measured, see the spec.
+    static constexpr uint32_t QUIET_MS = 60000;
 
     void start(uint32_t now, int16_t edges, bool low) {
         if (started_) return;
@@ -18,36 +25,38 @@ class Qualification {
         activity_ = low;
     }
 
-    Result observe(uint32_t now, int16_t edges, bool low, bool healthy,
-                   const Frame* frame, bool knownFixture) {
-        if (!started_ || result_ != Result::Observe) return result_;
-        if (!healthy) return result_ = Result::Fault;
-        if (edges != edges_ || low) activity_ = true;
-        if (frame) {
+    // True once the bus is proven: by a valid frame of the AirSense at this
+    // bit rate, or by a full quiet window, normal long after its start.
+    bool observe(uint32_t now, int16_t edges, bool low, bool errors, const Frame* frame) {
+        if (!started_ || proven_) return proven_;
+        if (frame && !frame->extended && !frame->remote && frame->dlc && frame->dlc <= 8 &&
+            (frame->id == 0x2c8 || frame->id == 0x796 || frame->id == RESPONSE_ID)) {
             activity_ = true;
-            if (frame->extended || frame->remote || !frame->dlc || frame->dlc > 8 ||
-                (frame->id != 0x2c8 && frame->id != 0x796))
-                return result_ = Result::Fault;
-            boot_ = frame->id == 0x2c8;
-            return result_ = Result::Normal;
+            // 0x382 is a stream or reply left over from before a restart.
+            ready_ = frame->id != 0x796;
+            return proven_ = true;
         }
-        if (now - since_ < 3000) return Result::Observe;
-        if (activity_ || !knownFixture) return result_ = Result::Fault;
-        quiet_ = true;
-        return result_ = Result::Normal;
+        if (edges != edges_ || low || errors || frame) {
+            activity_ = true;
+            edges_ = edges;
+            since_ = now;
+        }
+        if (now - since_ < QUIET_MS) return false;
+        ready_ = true;
+        return proven_ = true;
     }
 
-    bool silent() const { return started_ && !activity_ && result_ != Result::Fault; }
+    // Nothing at all heard since boot.
+    bool silent() const { return started_ && !activity_; }
 
-    // Normal TWAI must acknowledge a repeated startup frame before the
-    // peer can progress. Wait only in that case, never on a quiet late boot.
+    // After only the start-up log, acknowledge it first: the AirSense can't
+    // get to its start notice before.
     bool discoveryReady(uint32_t elapsedMs, bool sawBoot) const {
-        return result_ == Result::Normal && (boot_ || quiet_ || sawBoot || elapsedMs >= 15000);
+        return proven_ && (ready_ || sawBoot || elapsedMs >= 15000);
     }
 
   private:
-    Result result_ = Result::Observe;
-    bool started_ = false, activity_ = false, boot_ = false, quiet_ = false;
+    bool started_ = false, activity_ = false, proven_ = false, ready_ = false;
     int16_t edges_ = 0;
     uint32_t since_ = 0;
 };

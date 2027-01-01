@@ -43,10 +43,10 @@ void RadioPolicy::power(JsonObjectConst p, uint32_t now) {
     powerAt_ = now;
 }
 
-void RadioPolicy::voltage(uint32_t mv, uint32_t now) {
+void RadioPolicy::voltage(bool ok, uint32_t now) {
     if (now - voltageAt_ > 100) qualified_ = false;
     voltageAt_ = now;
-    if (!voltageOk(mv) || !idle_ || !safe_ ||
+    if (!ok || !idle_ || !safe_ ||
         now - stateAt_ > 3000 || now - powerAt_ > 1500) {
         qualified_ = false;
         return;

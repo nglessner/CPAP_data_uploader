@@ -2,6 +2,7 @@
 #include <atomic>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include "dock_config.h"
 #include "dock_recorder.h"
 #include "gate.h"
 #include "ntp.h"
@@ -11,9 +12,17 @@
 namespace {
 using namespace dock;
 
-constexpr int BUTTON = 44, VIN = 4;
+constexpr int VIN = 4, SERVICE = 44;
+Supply supply(SUPPLY_FLOOR_MV);
+#ifdef DOCK_DUMMY_BUS
+constexpr const char* BUILD = "bench";
+#elif defined(DOCK_LISTEN_ONLY)
+constexpr const char* BUILD = "listen";
+#else
+constexpr const char* BUILD = "standby";
+#endif
 Drain drain;
-Button button;
+Button press;
 std::atomic<bool> rxFault{false};
 std::atomic<uint32_t> heartbeat{0}, protocolBeat{0}, damaged{0};
 bool ready = false;
@@ -25,7 +34,7 @@ bool waitingForStop = false, heldToStop = false;
 RestartPolicy restart(false);
 
 void shutdown() {
-    GateDriver::trip();
+    GateDriver::trip("restart");
     radio::revoke();
 }
 
@@ -50,6 +59,7 @@ class CardSink final : public Sink {
         }
     }
     void event(const std::string& json) override { store::event(json); }
+    void mark(const char* why) override;
     void endSession() override {
         if (latest_.machine && latest_.monotonic != last_ && count_ < 1000)
             ticks_[count_++] = latest_;
@@ -67,6 +77,31 @@ class CardSink final : public Sink {
 } sink;
 Recorder recorder(sink);
 
+// Uploaded with the recordings, so a dock that stopped can say why after the
+// next power-up. Never put anything here that names the machine.
+void CardSink::mark(const char* why) {
+    uint32_t now = millis();
+    JsonDocument d;
+    d["why"] = why;
+    d["build"] = BUILD;
+    d["upMs"] = now;
+    d["reset"] = (int)esp_reset_reason();
+    d["gate"] = GateDriver::reason();
+    recorder.describe(d.as<JsonObject>(), now);
+    d["busErrors"] = damaged.load();
+    d["mv"] = supply.level();
+    d["idleMv"] = supply.baseline();
+    if (ready) {
+        store::Status card = store::status();
+        d["cardOk"] = card.cardOk;
+        d["cardErrors"] = card.errors;
+        d["dropped"] = card.dropped;
+    }
+    std::string json;
+    serializeJson(d, json);
+    store::note(json);
+}
+
 #if defined(DOCK_LISTEN_ONLY) || defined(DOCK_DUMMY_BUS)
 void drainTask(void*) {
     GateDriver gate;
@@ -75,7 +110,12 @@ void drainTask(void*) {
         while (gate.poll(drain, damage)) {
             uint32_t protocol = protocolBeat.load();
             uint32_t now = millis();
-            if (now - protocol > 100 || !store::writerHealthy()) break;
+            // A stalled protocol task sends nothing. The message queue fills
+            // after about 1.6 s of recording, which stops the dock anyway.
+            if (now - protocol > 1000) {
+                GateDriver::trip("protocol-stall");
+                break;
+            }
             heartbeat.store(now);
             damaged.store(damage);
         }
@@ -85,15 +125,16 @@ void drainTask(void*) {
 #else
     gate.stop();
 #endif
+    rxFault.store(true);
     radio::revoke();
     drain.lost();
-    rxFault.store(true);
     vTaskDelete(nullptr);
 }
 #endif
 
-void trip() {
-    shutdown();
+void trip(const char* why) {
+    GateDriver::trip(why);
+    radio::revoke();
     restart.trip();
     recorder.stop();
     ready = false;
@@ -103,29 +144,32 @@ void trip() {
 
 void setup() {
     GateDriver::standby();
-    pinMode(BUTTON, INPUT_PULLUP);
+    pinMode(SERVICE, INPUT_PULLUP);
+    digitalWrite(LED_BUILTIN, HIGH);  // off
     pinMode(LED_BUILTIN, OUTPUT);
     analogSetPinAttenuation(VIN, ADC_0db);
     Serial.begin(115200);
     Serial.setTxTimeoutMs(0);
+    // Above the card writer: a card can keep the CPU busy for half a second.
+    vTaskPrioritySet(nullptr, 4);
     restart = RestartPolicy(esp_reset_reason() == ESP_RST_POWERON);
     if (esp_register_shutdown_handler(shutdown) != ESP_OK ||
         esp_task_wdt_init(15, true) != ESP_OK || esp_task_wdt_add(nullptr) != ESP_OK ||
-        !psramFound() || !store::begin()) return trip();
+        !psramFound() || !store::begin()) return trip("setup");
+    sink.mark("boot");
 #if defined(DOCK_LISTEN_ONLY) || defined(DOCK_DUMMY_BUS)
-    if (!restart.canQualify()) return trip();
+    if (!restart.canQualify()) return trip("reset");
 #ifdef DOCK_DUMMY_BUS
-    // Require the bench supply to be present and stable before waking U3.
-    for (int i = 0; i < 6; ++i) {
-        if (i) delay(20);
-        if (!RadioPolicy::voltageOk(analogReadMilliVolts(VIN))) return trip();
-    }
-    if (!radio::startTask()) return trip();
+    // Learn this board's idle reading before waking U3 or the radio.
+    for (uint32_t from = millis(); !supply.ready() && millis() - from < 5000; delay(20))
+        supply.add(analogReadMilliVolts(VIN));
+    if (!supply.ready()) return trip("supply");
+    if (!radio::startTask()) return trip("radio");
 #endif
     protocolBeat.store(millis());
     heartbeat.store(millis());
     if (xTaskCreatePinnedToCore(drainTask, "can-rx", 4096, nullptr, 12, nullptr, 0) != pdPASS)
-        return trip();
+        return trip("setup");
 #endif
 #ifdef DOCK_DUMMY_BUS
     waitingForStop = radio::setupAvailable();
@@ -136,17 +180,18 @@ void setup() {
 void loop() {
     esp_task_wdt_reset();
     uint32_t now = millis();
-    Press press = button.update(digitalRead(BUTTON) == LOW, now);
+    bool down = digitalRead(SERVICE) == LOW;
+    Press pressed = press.update(down, now);
 #ifdef DOCK_DUMMY_BUS
     // Also counts between a failed probe and the receiver's stop.
-    if (waitingForStop && press == Press::Hold) heldToStop = true;
+    if (waitingForStop && pressed == Press::Hold) heldToStop = true;
 #endif
-    if (ready && press == Press::Hold) trip();
+    if (ready && pressed == Press::Hold) trip("button");
 #if defined(DOCK_LISTEN_ONLY) || defined(DOCK_DUMMY_BUS)
     static uint32_t lastDamage = 0, sampled = 0;
     if (ready) protocolBeat.store(now);
     uint32_t beat = heartbeat.load();
-    if (ready && (rxFault.load() || millis() - beat > 100)) trip();
+    if (ready && (rxFault.load() || millis() - beat > 100)) trip("receiver-stall");
     if (ready) {
         uint32_t errors = damaged.load();
         if (errors != lastDamage) {
@@ -162,18 +207,19 @@ void loop() {
         }
         now = millis();
         recorder.tick(now);
-        if (recorder.fault() != Fault::None || rxFault.load()) trip();
-        if (ready && (now - sampled >= 20 || press == Press::Setup)) {
+        now = millis();  // a request can wait for a busy bus
+        if (recorder.fault() != Fault::None || rxFault.load()) trip("send-failed");
+        if (ready && (now - sampled >= 20 || pressed == Press::Setup)) {
             sampled = now;
-            uint32_t mv = analogReadMilliVolts(VIN);
-            recorder.radio.voltage(mv, now);
-#ifdef DOCK_DUMMY_BUS
-            if (mv < 200 || mv > 280) return trip();
-#endif
+            // Supply and card trouble keep the radio off. Neither is a
+            // danger to the bus, so recording goes on.
+            recorder.radio.voltage(supply.add(analogReadMilliVolts(VIN)) && store::writerHealthy(), now);
             radio::permit(recorder.radio.allow(now), recorder.radio.upload(now));
 #ifdef DOCK_DUMMY_BUS
-            if (press == Press::Setup) radio::toggleSetup();
+            if (pressed == Press::Setup) radio::toggleSetup();
 #endif
+            // The receiver may have stopped since the check above.
+            if (rxFault.load()) radio::revoke();
             sink.syncClock();
         }
     }
@@ -183,18 +229,26 @@ void loop() {
         waitingForStop = false;
         travel.stopped(busExit, heldToStop, recorder.fault() == Fault::Send);
     }
-    if (travel.eligible() && (now - sampled >= 20 || press != Press::None)) {
+    if (travel.eligible() && (now - sampled >= 20 || pressed != Press::None)) {
         sampled = now;
-        bool healthy = store::writerHealthy() && RadioPolicy::voltageOk(analogReadMilliVolts(VIN));
-        bool open = travel.request(press, healthy);
-        if (travel.eligible()) radio::travelSetup(open, press == Press::Setup);
+        bool healthy = supply.add(analogReadMilliVolts(VIN)) && store::writerHealthy();
+        bool open = travel.request(pressed, healthy);
+        if (travel.eligible()) radio::travelSetup(open, pressed == Press::Setup);
         else radio::revoke();
     }
 #endif
+    // Dark at night: the light only answers the button, or shows open setup.
+    static bool asked = false;
+    static uint32_t askedAt = 0;
+    if (down) { asked = true; askedAt = now; }
+    if (now - askedAt >= 10000) asked = false;
     uint32_t period = !ready ? 100 : !store::status().cardOk ? 350 : 1500;
     bool lit = now % period < 50;
 #ifdef DOCK_DUMMY_BUS
     if (travel.eligible()) lit = now % 1500 < 50 || (now % 1500 >= 200 && now % 1500 < 250);
+#endif
+    lit = lit && asked;
+#ifdef DOCK_DUMMY_BUS
     if (radio::serving()) lit = true;
 #endif
     digitalWrite(LED_BUILTIN, lit ? LOW : HIGH);

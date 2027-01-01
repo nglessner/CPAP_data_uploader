@@ -13,7 +13,7 @@ def check_image(name):
     elf = ROOT / ".pio/build" / name / "firmware.elf"
     symbols = subprocess.check_output(["nm", "-C", elf], text=True)
     for expected, names in [
-        (True, ("initVariant", "dock::GateDriver::standby()", "dock::GateDriver::trip()")),
+        (True, ("initVariant", "dock::GateDriver::standby()", "dock::GateDriver::trip(char const*)")),
         (rx, ("twai_receive", "twai_driver_install", "twai_start", "dock::GateDriver::listen()")),
         (tx, ("twai_transmit", "dock::sendRead(")),
         (False, ("twai_initiate_recovery", "ArduinoOTA", "NimBLE", "esp_ota_begin")),

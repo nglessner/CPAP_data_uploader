@@ -14,6 +14,12 @@
 #ifndef HOSTNAME
 #define HOSTNAME "as11-dock"
 #endif
+// Lowest IO4 reading, in ADC millivolts, at which this board may use Wi-Fi.
+// Measure it on the board, with Wi-Fi on: its own 0.12 A in R1 costs 5.6 mV.
+// The default is only a guess that a 12 V supply cannot pass.
+#ifndef SUPPLY_FLOOR_MV
+#define SUPPLY_FLOOR_MV 210
+#endif
 #ifndef SLEEP_URL
 #define SLEEP_URL ""
 #define SLEEP_TOKEN ""

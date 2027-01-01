@@ -14,7 +14,9 @@ namespace dock {
 class GateDriver {
   public:
     static void standby();
-    static void trip();
+    // Latches until a power-on reset. The first reason is kept for the card.
+    static void trip(const char* why);
+    static const char* reason();
     static bool armed();
     static bool request(Read op, uint32_t id);
 
@@ -24,8 +26,10 @@ class GateDriver {
     BusExit stop();
   private:
     bool install(bool normal);
+    bool fault(const char* why);
     bool installed_ = false, normal_ = false, running_ = false, received_ = false;
-    uint32_t normalAt_ = 0, checked_ = 0;
+    DominantMonitor monitor_;
+    uint32_t normalAt_ = 0, checked_ = 0, errors_ = 0;
     Qualification qualification_;
 #endif
 };

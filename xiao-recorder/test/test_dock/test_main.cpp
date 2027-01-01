@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -50,12 +51,14 @@ static void test_only_fixed_reads_can_leave() {
             v1 + "Get" + n + R"(,"params":["FGState"]})",
             v1 + "SubscribeEvent" + n + R"(,"params":{"dataIds":["FGState","TherapyEvents-RespiratoryEvents","UsageEvents-TherapyStatusEvents"]}})",
             v1 + "StartStream" + n + R"(,"params":{"dataIds":["_RFL","_MKP","_MKF","_MKI","_MKE","_LKF","_RR2","_TD2","_MV2","_SNI","_FFL","_HRT","_SAO"],"sampleIntervalMs":40,"reportIntervalMs":200}})",
-            v1 + "StartStream" + n + R"(,"params":{"dataIds":["_HCL","_HTL","_APC","_ATC","_PCS","_TCS","_CUR","_HPT"],"sampleIntervalMs":1000,"reportIntervalMs":1000}})"
+            v1 + "StartStream" + n + R"(,"params":{"dataIds":["_HCL","_HTL","_APC","_ATC","_PCS","_TCS","_CUR","_HPT"],"sampleIntervalMs":1000,"reportIntervalMs":1000}})",
+            v1 + "Get" + n + R"(,"params":["SerialNumber"]})"
         };
+        TEST_ASSERT_EQUAL(READS, sizeof expected / sizeof *expected);
         for (int i = 0; i < 256; ++i) {
             wire.clear();
             bool ok = sendRead(static_cast<Read>(i), id, capture);
-            if (i < 6) {
+            if (i < (int)READS) {
                 TEST_ASSERT_TRUE(ok);
                 checkWire(expected[i]);
             } else {
@@ -159,10 +162,13 @@ static void test_startup_flood_and_bursts() {
     TEST_ASSERT_EQUAL(0, rx.front()->at);
 }
 
+static const char* SERIAL = "TEST0000001";  // invented
+
 struct Fake : Sink {
     vector<Read> calls;
     vector<as11::Bytes> blocks;
     vector<string> events;
+    vector<string> marks;
     int ends = 0;
     bool fail = false;
     int revocations = 0;
@@ -176,6 +182,7 @@ struct Fake : Sink {
     void event(const string& e) override { events.push_back(e); }
     void block(const as11::Bytes& b, uint64_t, bool) override { blocks.push_back(b); }
     void endSession() override { ++ends; }
+    void mark(const char* why) override { marks.push_back(why); }
     void send(const string& s, uint32_t now) {
         for (auto& f : peer(s)) rx.receive(f, now);
         TEST_ASSERT_NOT_NULL(rx.front());
@@ -185,10 +192,15 @@ struct Fake : Sink {
     void reply(const string& json, uint32_t now) {
         send("{\"id\":" + std::to_string(calls.size()) + ",\"result\":" + json + "}", now);
     }
-    void open(const string& state = "Therapy") {
+    void refuse(uint32_t now) {
+        send("{\"id\":" + std::to_string(calls.size()) + R"(,"error":{"code":-1,"message":"no"}})", now);
+    }
+    int count(Read op) const { return std::count(calls.begin(), calls.end(), op); }
+    void open(const string& state = "Therapy", const string& serial = SERIAL) {
         rec.begin(0);
         reply("{}", 1);
-        reply("{}", 2);
+        reply(R"({"dateTime":"2028-02-01T01:02:00.000Z"})", 1);
+        reply("{\"SerialNumber\":\"" + serial + "\"}", 2);
         reply(R"({"subscriptionId":9,"dataIds":[{"dataId":"FGState","valid":true},{"dataId":"TherapyEvents-RespiratoryEvents","valid":true},{"dataId":"UsageEvents-TherapyStatusEvents","valid":true}]})", 3);
         reply("{\"FGState\":\"" + state + "\"}", 4);
     }
@@ -209,7 +221,7 @@ struct Fake : Sink {
 static void test_therapy_blocks_events_and_stop() {
     Fake f;
     f.open();
-    TEST_ASSERT_TRUE((f.calls == vector<Read>{Read::Version, Read::Clock, Read::Subscribe, Read::State, Read::Stream}));
+    TEST_ASSERT_TRUE((f.calls == vector<Read>{Read::Version, Read::Clock, Read::Serial, Read::Subscribe, Read::State, Read::Stream}));
     f.stream(11, 10);
     f.samples(10, 15, "000");
     f.samples(11, 20, "000");
@@ -221,8 +233,11 @@ static void test_therapy_blocks_events_and_stop() {
     TEST_ASSERT_EQUAL(0, f.rec.gaps);
     auto& block = f.blocks[0];
     TEST_ASSERT_EQUAL_MEMORY("CDS1", block.data(), 4);
-    TEST_ASSERT_EQUAL(25, block[19]);
-    TEST_ASSERT_EQUAL(1000, block[21] + 256 * block[22]);
+    size_t at = 17 + strlen(SERIAL);
+    TEST_ASSERT_EQUAL(strlen(SERIAL), block[16]);
+    TEST_ASSERT_EQUAL_MEMORY(SERIAL, &block[17], strlen(SERIAL));
+    TEST_ASSERT_EQUAL(25, block[at + 2]);
+    TEST_ASSERT_EQUAL(1000, block[at + 4] + 256 * block[at + 5]);
     f.send(R"({"method":"EventNotification","params":{"subscriptionId":9,"dataId":"TherapyEvents-RespiratoryEvents","events":[{"event":"Mock","reportTime":"2028-02-01T01:02:04Z","durationSeconds":7}]}})", 830);
     TEST_ASSERT_EQUAL(1, f.events.size());
     TEST_ASSERT_TRUE(f.events[0].find("\"historical\":false") != string::npos);
@@ -234,53 +249,257 @@ static void test_therapy_blocks_events_and_stop() {
     TEST_ASSERT_EQUAL(2, f.rec.stale);
 }
 
-static void test_quiet_retry_limit_and_late_reply() {
+static void test_backoff_is_immediate_then_capped() {
+    TEST_ASSERT_EQUAL(0, Recorder::backoff(0));
+    TEST_ASSERT_EQUAL(0, Recorder::backoff(1));
+    TEST_ASSERT_EQUAL(250, Recorder::backoff(2));
+    TEST_ASSERT_EQUAL(32000, Recorder::backoff(9));
+    TEST_ASSERT_EQUAL(60000, Recorder::backoff(10));
+    TEST_ASSERT_EQUAL(60000, Recorder::backoff(100000));
+}
+
+// A second recorder that keeps taking the stream: the dock keeps asking,
+// ever more slowly, and never locks out.
+static void test_stolen_stream_slows_down_and_never_stops() {
     Fake f;
     f.open();
-    for (int i = 0; i < 3; ++i) {
-        uint32_t t = 10 + 620 * i;
-        f.stream(10 + i, t);
-        f.samples(10 + i, t + 10, "000");
-        f.rec.tick(t + 609);
-        TEST_ASSERT_TRUE(f.rec.streaming());
-        f.rec.tick(t + 610);
-        TEST_ASSERT_FALSE(f.rec.streaming());
+    int asked = 0;
+    uint32_t t = 10, quietest = 0, last = 0;
+    for (; t < 3600000; t += 10) {
+        f.rec.tick(t);
+        if (f.count(Read::Stream) > asked && f.calls.back() == Read::Stream) {
+            quietest = std::max(quietest, t - last);
+            last = t;
+            f.stream(100 + ++asked, t);
+            f.samples(100 + asked, t, "000");
+        } else if (f.calls.back() == Read::State) {
+            f.send("{\"id\":" + std::to_string(f.calls.size()) + R"(,"result":{"FGState":"Therapy"}})", t);
+        }
     }
-    TEST_ASSERT_EQUAL(3, f.blocks.size());
-    TEST_ASSERT_TRUE(f.rec.fault() == Fault::Conflict);
-    TEST_ASSERT_EQUAL(7, f.calls.size());
-    f.rec.begin(9000);
-    TEST_ASSERT_EQUAL(7, f.calls.size());
+    TEST_ASSERT_TRUE(f.rec.fault() == Fault::None);
+    TEST_ASSERT_TRUE(quietest > 60000 && quietest < 61000);
+    TEST_ASSERT_TRUE(asked > 60 && asked < 80);
+    TEST_ASSERT_EQUAL(asked, f.blocks.size());  // each partial block was kept
+    TEST_ASSERT_TRUE(f.rec.stalls >= 60);
+    TEST_ASSERT_EQUAL(0, f.ends);
+}
+
+static void test_one_stall_costs_no_time_and_a_late_reply_is_ignored() {
+    Fake f;
+    f.open();
+    f.stream(10, 10);
+    f.samples(10, 20, "000");
+    f.rec.tick(619);
+    TEST_ASSERT_TRUE(f.rec.streaming());
+    f.rec.tick(620);
+    TEST_ASSERT_FALSE(f.rec.streaming());
+    TEST_ASSERT_TRUE(f.calls.back() == Read::Stream);
+    TEST_ASSERT_EQUAL(1, f.blocks.size());
+    TEST_ASSERT_TRUE((f.marks == vector<string>{"trouble"}));
 
     Fake g;
     g.open();
+    size_t id = g.calls.size();
     g.state("Standby", 7);
-    g.send(R"({"id":5,"result":{"streamId":100}})", 10);
+    g.send("{\"id\":" + std::to_string(id) + R"(,"result":{"streamId":100}})", 10);
     TEST_ASSERT_FALSE(g.rec.streaming());
     TEST_ASSERT_EQUAL(1, g.rec.stale);
     TEST_ASSERT_TRUE(g.rec.fault() == Fault::None);
 }
 
-static void test_discovery_timeout_and_unsolicited_input() {
+// The defect this replaces: one lost reply in about 14,000 ended the night.
+static void test_a_night_survives_lost_and_refused_replies() {
+    Fake f;
+    f.open();
+    f.stream(7, 5);
+    uint64_t ms = 0;
+    unsigned lost = 0, seen = f.calls.size();
+    for (uint32_t t = 200; t < 8u * 3600000; t += 200, ms += 200) {
+        char iso[32];
+        snprintf(iso, sizeof iso, "2028-02-01T%02u:%02u:%02u.%03uZ", unsigned(ms / 3600000),
+                 unsigned(ms / 60000 % 60), unsigned(ms / 1000 % 60), unsigned(ms % 1000));
+        f.send(R"({"method":"StreamData","params":{"streamId":7,"startTime":")" + string(iso) +
+               R"(","intervalMs":40,"data":[{"PatientFlow":[1,2,3,4,5]},{"MaskPressure":[5,4,3,2,1]}]}})", t);
+        f.rec.tick(t);
+        if (f.calls.size() == seen) continue;
+        seen = f.calls.size();
+        TEST_ASSERT_TRUE(f.calls.back() == Read::State);
+        if (++lost % 10 == 0) continue;                       // no answer
+        if (lost % 10 == 5) f.refuse(t);
+        else f.reply(R"({"FGState":"Therapy"})", t);
+    }
+    TEST_ASSERT_TRUE(f.rec.fault() == Fault::None);
+    TEST_ASSERT_TRUE(f.rec.streaming());
+    TEST_ASSERT_EQUAL(0, f.rec.gaps);
+    TEST_ASSERT_EQUAL(0, f.ends);
+    TEST_ASSERT_EQUAL(1, f.count(Read::Stream));
+    TEST_ASSERT_EQUAL(8 * 3600 - 1, f.blocks.size());
+    TEST_ASSERT_TRUE(f.rec.timeouts > 200 && f.rec.refused > 200);
+    TEST_ASSERT_TRUE(f.marks.size() >= 10 && f.marks.size() < 20);  // then hourly
+}
+
+static void test_a_refused_stream_is_asked_for_again() {
+    Fake f;
+    f.open();
+    f.refuse(5);
+    TEST_ASSERT_TRUE(f.calls.back() == Read::Stream);
+    f.reply(R"({"streamId":0,"dataIds":[]})", 6);  // no flow or pressure
+    TEST_ASSERT_EQUAL(2, f.rec.refused);
+    int before = f.count(Read::Stream);
+    f.rec.tick(255);
+    TEST_ASSERT_EQUAL(before, f.count(Read::Stream));
+    f.rec.tick(256);
+    TEST_ASSERT_EQUAL(before + 1, f.count(Read::Stream));
+    f.stream(4, 260);
+    TEST_ASSERT_TRUE(f.rec.streaming());
+}
+
+static void test_a_bad_state_reply_does_not_end_the_session() {
+    for (const char* body : {R"({"FGState":null})", R"({"Other":1})", R"("text")"}) {
+        Fake f;
+        f.open();
+        f.stream(3, 5);
+        f.samples(3, 6, "000");
+        f.rec.tick(10004);
+        f.samples(3, 9900, "200");
+        f.rec.tick(10004);
+        TEST_ASSERT_TRUE(f.calls.back() == Read::Stream || f.calls.back() == Read::State);
+        if (f.calls.back() != Read::State) { f.stream(3, 10005); f.samples(3, 20000, "400"); f.rec.tick(20005); }
+        f.reply(body, 20006);
+        TEST_ASSERT_TRUE(f.rec.state() == State::Therapy);
+        TEST_ASSERT_EQUAL(0, f.ends);
+    }
+}
+
+// The receiver stamps a reply just before the tick that sets a wait.
+static void test_a_reply_older_than_the_last_tick_does_not_skip_a_wait() {
+    Fake f;
+    f.open();
+    f.stream(10, 10);
+    f.samples(10, 20, "000");
+    f.rec.tick(620);
+    f.stream(11, 630);
+    uint32_t t = 630;
+    for (; f.count(Read::State) < 2; f.rec.tick(t += 200)) {
+        char start[40];
+        snprintf(start, sizeof start, "2028-02-01T01:02:%02u.%03uZ", unsigned(t / 1000), unsigned(t % 1000));
+        f.send(string(R"({"method":"StreamData","params":{"streamId":11,"startTime":")") + start +
+               R"(","intervalMs":40,"data":[{"PatientFlow":[1,2,3,4,5]},{"MaskPressure":[5,4,3,2,1]}]}})", t);
+        TEST_ASSERT_TRUE(t < 12000);
+    }
+    TEST_ASSERT_TRUE(f.rec.streaming());
+    while (f.rec.streaming()) f.rec.tick(++t);
+    int asked = f.count(Read::Stream);
+    f.reply(R"({"FGState":"Therapy"})", t - 1);
+    TEST_ASSERT_EQUAL(asked, f.count(Read::Stream));
+    f.rec.tick(t + 249);
+    TEST_ASSERT_EQUAL(asked, f.count(Read::Stream));
+    f.rec.tick(t + 250);
+    TEST_ASSERT_EQUAL(asked + 1, f.count(Read::Stream));
+}
+
+// Wi-Fi needs proof of standby that is never three seconds old.
+static void test_unanswered_questions_do_not_delay_the_state_poll() {
+    Fake f;
+    f.rec.begin(0);
+    size_t seen = 0;
+    uint32_t asked = 0, last = 0, longest = 0;
+    for (uint32_t t = 1; t < 1800000; ++t) {
+        f.rec.tick(t);
+        if (f.calls.size() != seen) {
+            seen = f.calls.size();
+            asked = t;
+            if (f.calls.back() == Read::State) {
+                if (last > 60000) longest = std::max(longest, t - last);
+                last = t;
+            }
+        }
+        if (t != asked + 12) continue;
+        if (f.calls.back() == Read::State) f.reply(R"({"FGState":"Standby"})", t);
+        else if (f.calls.back() != Read::Serial && f.calls.back() != Read::Subscribe) f.refuse(t);
+    }
+    TEST_ASSERT_TRUE(f.count(Read::Serial) > 20 && f.count(Read::Subscribe) > 20);
+    TEST_ASSERT_TRUE(longest >= 2000 && longest <= 2501);
+}
+
+static void test_records_without_a_serial_and_never_mixes_one() {
+    Fake f;
+    f.rec.begin(0);
+    f.reply("{}", 1);
+    f.reply("{}", 1);
+    uint32_t t = 1;
+    while (f.calls.back() == Read::Serial || f.calls.back() == Read::Clock) {
+        if (f.calls.back() == Read::Serial && f.rec.refused < 3) f.reply(R"({"SerialNumber":"bad serial!"})", t);
+        f.rec.tick(t += 50);
+        TEST_ASSERT_TRUE(t < 5000);
+    }
+    TEST_ASSERT_EQUAL(3, f.count(Read::Serial));
+    TEST_ASSERT_TRUE(f.calls.back() == Read::Subscribe);
+    f.reply(R"({"subscriptionId":9,"dataIds":[]})", t);
+    f.reply(R"({"FGState":"Therapy"})", t);
+    TEST_ASSERT_TRUE(f.calls.back() == Read::Stream);
+    f.stream(1, t);
+    for (int i = 0; i < 5; ++i) f.samples(1, t + i * 200, std::to_string(i * 2) + "00");
+    TEST_ASSERT_EQUAL(1, f.blocks.size());
+    TEST_ASSERT_EQUAL(0, f.blocks[0][16]);
+    t += 900;
+    f.state("Standby", t);
+    TEST_ASSERT_EQUAL(3, f.count(Read::Serial));
+    while (f.calls.back() != Read::Serial) {
+        if (f.calls.back() == Read::Power) f.refuse(t);
+        else if (f.calls.back() == Read::State) f.reply(R"({"FGState":"Standby"})", t);
+        f.rec.tick(t += 50);
+        TEST_ASSERT_TRUE(t < 60000);
+    }
+    f.reply("{\"SerialNumber\":\"" + string(SERIAL) + "\"}", t);
+    f.state("Therapy", t + 10);
+    while (!f.rec.streaming()) {
+        if (f.calls.back() == Read::Stream) f.stream(2, t);
+        else if (f.calls.back() == Read::State) f.reply(R"({"FGState":"Therapy"})", t);
+        else f.refuse(t);
+    }
+    f.samples(2, t + 20, "000");
+    f.state("Standby", t + 30);
+    TEST_ASSERT_EQUAL_MEMORY(SERIAL, &f.blocks.back()[17], strlen(SERIAL));
+}
+
+static void test_status_names_no_machine() {
+    Fake f;
+    f.open();
+    f.rec.stop();
+    JsonDocument d;
+    f.rec.describe(d.to<JsonObject>(), 5001);
+    string out;
+    serializeJson(d, out);
+    TEST_ASSERT_TRUE(out.find(SERIAL) == string::npos);
+    TEST_ASSERT_TRUE(d["identified"] == true);
+    TEST_ASSERT_TRUE(d["fault"] == "transport");
+    TEST_ASSERT_TRUE(d["machineMs"] == as11::isoToMs("2028-02-01T01:02:05.000Z"));
+    TEST_ASSERT_TRUE((f.marks == vector<string>{"session", "lockout"}));
+}
+
+
+static void test_silent_peer_is_asked_less_and_less() {
     Fake f;
     f.rec.begin(UINT32_MAX - 99);
     f.send(R"({"method":"Other","params":{"method":"Unknown"}})", 20);
     f.send(R"({"id":55,"result":{"FGState":"Therapy"}})", 21);
     f.send("{broken", 22);
     TEST_ASSERT_EQUAL(1, f.calls.size());
-    f.rec.tick(900);
-    f.rec.tick(1900);
-    f.rec.tick(2900);
-    TEST_ASSERT_TRUE(f.rec.fault() == Fault::Timeout);
-    TEST_ASSERT_EQUAL(3, f.calls.size());
+    for (uint32_t t = 30; t < 3600000; t += 10) f.rec.tick(t);
+    TEST_ASSERT_TRUE(f.rec.fault() == Fault::None);
+    size_t hour = f.calls.size();
+    TEST_ASSERT_TRUE(hour < 250);
+    for (uint32_t t = 3600000; t < 3660000; t += 10) f.rec.tick(t);
+    TEST_ASSERT_TRUE(f.calls.size() - hour <= 3);  // state, notices and serial
+    f.send("{\"id\":" + std::to_string(f.calls.size()) + R"(,"result":{"FGState":"Therapy","subscriptionId":1,"SerialNumber":"X"}})", 3660000);
     Fake g;
     g.fail = true;
     g.rec.begin(0);
     TEST_ASSERT_TRUE(g.rec.fault() == Fault::Send);
-    Fake h;
-    h.open();
-    h.reply(R"({"streamId":0,"dataIds":[]})", 5);
-    TEST_ASSERT_TRUE(h.rec.fault() == Fault::Reply);
+    TEST_ASSERT_TRUE((g.marks == vector<string>{"lockout"}));
+    g.rec.tick(600000);
+    TEST_ASSERT_EQUAL(1, g.calls.size());
 }
 
 static const char* POWER = R"({"intervalMs":1000,"data":[{"HumidifierPlateCurrent":[12]},{"HeatedTubeCurrent":[9]},{"MotorCurrent":[4]},{"_APC":[0]},{"_ATC":[0]},{"_PCS":[0]},{"_TCS":[0]},{"HumidifierPlateTemperature":[28.5]}]})";
@@ -293,15 +512,15 @@ static void test_radio_requires_continuous_evidence() {
     for (uint32_t t = 0; t <= 900000; t += 20) {
         if (!(t % 2000)) p.state(State::Standby, t);
         if (!(t % 1000)) p.power(d.as<JsonObjectConst>(), t);
-        p.voltage(238, t);
+        p.voltage(true, t);
         if (t < 60000 && p.allow(t)) TEST_FAIL_MESSAGE("joined early");
         if (t < 900000 && p.upload(t)) TEST_FAIL_MESSAGE("uploaded early");
     }
     TEST_ASSERT_TRUE(p.upload(900000));
     RadioPolicy copy = p;
-    copy.voltage(218, 900020);
+    copy.voltage(false, 900020);
     TEST_ASSERT_FALSE(copy.allow(900020));
-    copy.voltage(238, 900040);
+    copy.voltage(true, 900040);
     TEST_ASSERT_FALSE(copy.allow(900040));
     copy = p;
     copy.state(State::Therapy, 900001);
@@ -311,7 +530,7 @@ static void test_radio_requires_continuous_evidence() {
     TEST_ASSERT_FALSE(copy.allow(900001));
     TEST_ASSERT_FALSE(p.allow(900101));
     copy = p;
-    for (uint32_t t = 900020; t < 901600; t += 20) copy.voltage(238, t);
+    for (uint32_t t = 900020; t < 901600; t += 20) copy.voltage(true, t);
     TEST_ASSERT_FALSE(copy.allow(901600));
     for (int i = 0; i < 8; ++i) {
         JsonDocument bad = d;
@@ -345,7 +564,7 @@ static void test_end_to_end_power_and_lost_evidence() {
                     string(iso) + R"(",)" + (POWER + 1) + "}";
             f.send(power, now);
         }
-        f.rec.radio.voltage(238, now);
+        f.rec.radio.voltage(true, now);
     }
     TEST_ASSERT_TRUE(f.rec.fault() == Fault::None);
     TEST_ASSERT_TRUE(f.rec.radio.allow(61010));
@@ -474,16 +693,16 @@ static void test_travel_disqualified_by_any_peer_or_edge() {
     TEST_ASSERT_FALSE(q.silent());
     q.start(0, 0, false);
     TEST_ASSERT_TRUE(q.silent());
-    q.observe(3, 1, false, true, nullptr, true);
+    q.observe(3, 1, false, false, nullptr);
     TEST_ASSERT_FALSE(q.silent());
     Qualification peer;
     Frame startup = {0x796, 8, {}, false, false};
     peer.start(0, 0, false);
-    peer.observe(20, 0, false, true, &startup, true);
+    peer.observe(20, 0, false, false, &startup);
     TEST_ASSERT_FALSE(peer.silent());
     Qualification late;
     late.start(0, 0, false);
-    late.observe(3000, 0, false, true, nullptr, true);
+    TEST_ASSERT_TRUE(late.observe(60000, 0, false, false, nullptr));
     TEST_ASSERT_TRUE(late.silent());
 }
 
@@ -564,71 +783,111 @@ static void test_local_stop_and_restart() {
 }
 
 static void test_quiet_requires_clean_window_after_wake() {
-    using Result = Qualification::Result;
     Qualification q;
     Frame wake = {0x2c8, 1, {}, false, false};
     // Standby indications cannot qualify or start the timer.
-    TEST_ASSERT_TRUE(q.observe(5000, 1, true, true, &wake, true) == Result::Observe);
+    TEST_ASSERT_FALSE(q.observe(5000, 1, true, false, &wake));
     TEST_ASSERT_FALSE(q.discoveryReady(16000, true));
     q.start(UINT32_MAX - 999, 12, false);
-    TEST_ASSERT_TRUE(q.observe(1999, 12, false, true, nullptr, true) == Result::Observe);
-    TEST_ASSERT_TRUE(q.observe(2000, 12, false, true, nullptr, true) == Result::Normal);
+    TEST_ASSERT_FALSE(q.observe(58999, 12, false, false, nullptr));
+    TEST_ASSERT_TRUE(q.observe(59000, 12, false, false, nullptr));
     TEST_ASSERT_TRUE(q.discoveryReady(0, false));
-
-    Qualification unknown;
-    unknown.start(0, 0, false);
-    TEST_ASSERT_TRUE(unknown.observe(3000, 0, false, true, nullptr, false) == Result::Fault);
-    unknown.start(5000, 0, false);
-    TEST_ASSERT_TRUE(unknown.observe(9000, 0, false, true, nullptr, true) == Result::Fault);
 }
 
-static void test_noise_or_bad_frames_cannot_become_quiet() {
-    using Result = Qualification::Result;
-    for (int i = 0; i < 3; ++i) {
-        Qualification q;
-        q.start(0, 0, i == 0);
-        q.observe(1, i == 1 ? 1 : 0, i == 2, true, nullptr, true);
-        TEST_ASSERT_TRUE(q.observe(3000, 0, false, true, nullptr, true) == Result::Fault);
-    }
-    for (int i = 0; i < 6; ++i) {
+// An AirSense that is starting with nobody acknowledging: glitches, error
+// flags, then its own frames. None of it may end the night.
+static void test_noise_only_starts_the_wait_again() {
+    for (int i = 0; i < 9; ++i) {
         Qualification q;
         q.start(0, 0, false);
-        Frame f = {0x796, 8, {}, i == 0, i == 1};
-        if (i == 2) f.id = 0x382;
-        if (i == 3) f.dlc = 9;
-        if (i == 4) f.dlc = 0;
-        TEST_ASSERT_TRUE(q.observe(10, 10, false, i != 5, &f, true) == Result::Fault);
+        Frame f = {0x796, 8, {}, i == 3, i == 4};
+        if (i == 5) f.id = 0x383;  // someone else is asking
+        if (i == 6) f.dlc = 9;
+        if (i == 7) f.dlc = 0;
+        if (i == 8) f.id = 0x100;
+        TEST_ASSERT_FALSE(q.observe(50000, i == 0 ? 7 : 0, i == 1, i == 2, i > 2 ? &f : nullptr));
         TEST_ASSERT_FALSE(q.discoveryReady(20000, true));
+        TEST_ASSERT_FALSE(q.observe(109999, i == 0 ? 7 : 0, false, false, nullptr));
+        TEST_ASSERT_FALSE(q.silent());
+        TEST_ASSERT_TRUE(q.observe(110000, i == 0 ? 7 : 0, false, false, nullptr));
     }
 }
 
 static void test_startup_ack_precedes_discovery() {
-    using Result = Qualification::Result;
     Frame f = {0x796, 8, {}, false, false};
     Qualification log;
     log.start(0, 0, false);
-    TEST_ASSERT_TRUE(log.observe(10, 23, false, true, &f, true) == Result::Normal);
+    TEST_ASSERT_TRUE(log.observe(10, 23, false, true, &f));  // errors before it are normal
     TEST_ASSERT_FALSE(log.discoveryReady(14999, false));
     TEST_ASSERT_TRUE(log.discoveryReady(15000, false));
     TEST_ASSERT_TRUE(log.discoveryReady(1, true));
-    Qualification boot;
-    boot.start(0, 0, false);
-    f.id = 0x2c8;
-    TEST_ASSERT_TRUE(boot.observe(1, 5, false, true, &f, true) == Result::Normal);
-    TEST_ASSERT_TRUE(boot.discoveryReady(0, false));
+    for (uint32_t id : {0x2c8u, 0x382u}) {  // start notice, or a stream from before a restart
+        Qualification q;
+        q.start(0, 0, false);
+        f.id = id;
+        TEST_ASSERT_TRUE(q.observe(1, 5, false, false, &f));
+        TEST_ASSERT_TRUE(q.discoveryReady(0, false));
+    }
+}
+
+static bool feed(Supply& s, std::initializer_list<uint32_t> values, int times = 1) {
+    bool ok = false;
+    while (times--) for (uint32_t v : values) ok = s.add(v);
+    return ok;
+}
+
+static void test_supply_allows_the_boards_own_load() {
+    // 24.15 V reads 239 mV idle. With Wi-Fi, 0.12 A in R1 makes it 233.6 mV,
+    // and 1 % resistors move both by up to 4.7 mV.
+    for (int error : {-5, 0, 5}) {
+        Supply s(210);
+        uint32_t idle = 239 + error;
+        TEST_ASSERT_FALSE(s.ready());
+        TEST_ASSERT_TRUE(feed(s, {idle, idle + 1, idle}, 5));
+        TEST_ASSERT_TRUE(s.ready());
+        TEST_ASSERT_TRUE(feed(s, {idle - 6}, 20));
+        TEST_ASSERT_TRUE(feed(s, {idle - 6, 0, idle - 6}, 5));  // lone bad readings
+        TEST_ASSERT_TRUE(feed(s, {idle - 16}, 3));
+        TEST_ASSERT_FALSE(feed(s, {idle - 17}, 3));             // 1.7 V down
+        TEST_ASSERT_TRUE(feed(s, {idle}, 3));
+        TEST_ASSERT_FALSE(feed(s, {271}, 3));
+    }
+    Supply measured(230);  // this board's own floor decides first
+    TEST_ASSERT_TRUE(feed(measured, {239}, 12));
+    TEST_ASSERT_TRUE(feed(measured, {230}, 3));
+    TEST_ASSERT_FALSE(feed(measured, {229}, 3));
+    Supply low(230);
+    feed(low, {229}, 200);
+    TEST_ASSERT_FALSE(low.ready());
+}
+
+static void test_supply_needs_a_steady_plausible_start() {
+    Supply off(210), high(210), moving(210);
+    feed(off, {0}, 200);
+    feed(high, {280}, 200);
+    for (uint32_t i = 0; i < 200; ++i) moving.add(215 + (i / 3 % 2) * 20);
+    TEST_ASSERT_FALSE(off.ready() || high.ready() || moving.ready());
+    feed(moving, {238}, 12);
+    TEST_ASSERT_EQUAL(238, moving.baseline());
 }
 
 int main(int, char**) {
     UNITY_BEGIN();
-    RUN_TEST(test_quiet_requires_clean_window_after_wake);
-    RUN_TEST(test_noise_or_bad_frames_cannot_become_quiet);
-    RUN_TEST(test_startup_ack_precedes_discovery);
     RUN_TEST(test_only_fixed_reads_can_leave);
     RUN_TEST(test_boundaries_damage_and_resync);
     RUN_TEST(test_startup_flood_and_bursts);
     RUN_TEST(test_therapy_blocks_events_and_stop);
-    RUN_TEST(test_quiet_retry_limit_and_late_reply);
-    RUN_TEST(test_discovery_timeout_and_unsolicited_input);
+    RUN_TEST(test_backoff_is_immediate_then_capped);
+    RUN_TEST(test_stolen_stream_slows_down_and_never_stops);
+    RUN_TEST(test_one_stall_costs_no_time_and_a_late_reply_is_ignored);
+    RUN_TEST(test_a_night_survives_lost_and_refused_replies);
+    RUN_TEST(test_a_refused_stream_is_asked_for_again);
+    RUN_TEST(test_a_bad_state_reply_does_not_end_the_session);
+    RUN_TEST(test_a_reply_older_than_the_last_tick_does_not_skip_a_wait);
+    RUN_TEST(test_unanswered_questions_do_not_delay_the_state_poll);
+    RUN_TEST(test_records_without_a_serial_and_never_mixes_one);
+    RUN_TEST(test_status_names_no_machine);
+    RUN_TEST(test_silent_peer_is_asked_less_and_less);
     RUN_TEST(test_radio_requires_continuous_evidence);
     RUN_TEST(test_end_to_end_power_and_lost_evidence);
     RUN_TEST(test_standby_to_therapy_preempts_power);
@@ -641,5 +900,10 @@ int main(int, char**) {
     RUN_TEST(test_five_networks_update_forget_and_restore);
     RUN_TEST(test_join_order_and_no_station_in_travel_mode);
     RUN_TEST(test_local_stop_and_restart);
+    RUN_TEST(test_quiet_requires_clean_window_after_wake);
+    RUN_TEST(test_noise_only_starts_the_wait_again);
+    RUN_TEST(test_startup_ack_precedes_discovery);
+    RUN_TEST(test_supply_allows_the_boards_own_load);
+    RUN_TEST(test_supply_needs_a_steady_plausible_start);
     return UNITY_END();
 }
