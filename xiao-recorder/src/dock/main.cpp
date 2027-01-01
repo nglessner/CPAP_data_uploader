@@ -179,8 +179,8 @@ bool reportNow(bool supplyOk, bool undisturbed, uint32_t now) {
         if (tried) return false;
         tried = true;
         radioUp = radio::startTask();
-        if (!radioUp) return false;
     }
+    if (!radioUp || !radio::sends()) return false;
     FaultReport::Kind kind = faults.current();
     if (!offered) offered = report::offer(store::bootName(), words[kind].number, words[kind].stat);
     else if (report::taken()) {
@@ -309,13 +309,15 @@ void loop() {
         travel.stopped(busExit, heldToStop, recorder.fault() == Fault::Send);
     }
     // U3 is asleep and the CAN driver stopped before Wi-Fi may report it. A
-    // dock stopped by hand, or powered away from an AirSense, has no fault.
+    // dock stopped by hand has no fault, nor one that never heard an AirSense
+    // and got no answer to its first frame.
     static bool stopped = false, tell = false;
     static int64_t stoppedUs = 0;
     if (!ready && !stopped && !waitingForStop && (!listening || rxFault.load()) && GateDriver::asleep()) {
         stopped = true;
         stoppedUs = esp_timer_get_time();
-        tell = strcmp(GateDriver::reason(), "button") && !travel.eligible();
+        tell = strcmp(GateDriver::reason(), "button") &&
+               !(busExit == BusExit::FirstProbeFailed && recorder.fault() == Fault::Send);
         if (tell) faults.stopped();
     }
     if (tell && now - sampled >= 20) {

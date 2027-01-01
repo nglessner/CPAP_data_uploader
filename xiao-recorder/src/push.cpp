@@ -60,6 +60,8 @@ const char* volatile note = "not tried yet";
 constexpr const char* NO_SERVER = "server not found on this network";
 constexpr const char* IN_USE = "the machine could not be let go";
 constexpr const char* MORE = "more to send";
+constexpr const char* NO_CARD = "card not ready";
+constexpr const char* STOPPED = "stopped for therapy or Wi-Fi";
 
 uint8_t* chunk;                          // in PSRAM
 std::map<std::string, uint32_t> done;    // files the server has, and their size
@@ -154,7 +156,7 @@ bool list(std::vector<std::string>& names) {
 
 const char* round() {
     std::vector<std::string> names;
-    if (!list(names)) return clear() ? "card not ready" : "stopped for therapy or Wi-Fi";
+    if (!list(names)) return clear() ? NO_CARD : STOPPED;
     std::sort(names.begin(), names.end());
     esp_http_client_config_t config = {};
     config.url = SLEEP_URL;
@@ -199,7 +201,7 @@ const char* round() {
         }
         if (!ok) {
             problem = outOfTime  ? MORE
-                      : !clear() ? "stopped for therapy or Wi-Fi"
+                      : !clear() ? STOPPED
                                  : "a file could not be read or sent";
             break;
         }
@@ -230,7 +232,8 @@ void task(void*) {
             Serial.printf("[push] %s (HTTP %d)\n", note, http);
             triedAt = millis();
             bool failed = problem && problem != MORE && problem != NO_SERVER && problem != IN_USE;
-            failing = failed || problem == NO_SERVER;
+            // An interrupted round says nothing about the network or the server.
+            if (problem != STOPPED && problem != NO_CARD && problem != IN_USE) failing = problem && problem != MORE;
             wait = failed ? FAILED_MS : EVERY_MS;
         }
     }
@@ -238,18 +241,18 @@ void task(void*) {
 
 }  // namespace
 
-void begin() {
+bool begin() {
     if (!*SLEEP_URL || !*SLEEP_TOKEN) {
         note = "off";
-        return;
+        return false;
     }
     if (strncmp(SLEEP_URL, "https://", 8)) {    // the token and recordings are private
         note = "SLEEP_URL must start with https://";
-        return;
+        return false;
     }
     chunk = (uint8_t*)ps_malloc(CHUNK);
     // The lowest priority there is above idle: Bluetooth and the card come first.
-    if (chunk) xTaskCreatePinnedToCore(task, "push", 12288, nullptr, 1, nullptr, 1);
+    return chunk && xTaskCreatePinnedToCore(task, "push", 12288, nullptr, 1, nullptr, 1) == pdPASS;
 }
 
 Status status() { return {note, http, sent, okAt, failing}; }

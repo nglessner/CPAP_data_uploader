@@ -85,7 +85,8 @@ struct Networks {
 
 // The optional compiled network is last and never shadows a saved password.
 struct JoinOrder {
-    size_t index = 0, trying = 0, good = 0;
+    size_t index = 0, trying = 0;
+    bool stay = false;
     uint32_t tried = 0, retryMs = 0;
 
     bool take(const Networks& networks, const char* builtIn, bool setupOnly,
@@ -94,14 +95,19 @@ struct JoinOrder {
         if (setupOnly || !total || now - tried < retryMs) return false;
         selected = index < networks.count ? &networks.list[index] : nullptr;
         trying = index;
+        stay = false;
         index = (index + 1) % total;
         retryMs = index ? 1000 : 30000;
         tried = now;
         return true;
     }
-    void joined() { good = trying; }
-    // A fault report has time for one or two networks, so try that one first.
-    void rest() { index = good; }
+    void joined() { stay = true; }
+    // While the radio may not be on. A fault report has time for one or two
+    // networks: begin at once, with the last one if it worked, else go on.
+    void rest() {
+        if (stay) index = trying;
+        retryMs = 0;
+    }
 };
 
 inline bool parseNetwork(const char* body, size_t len, Network& out) {

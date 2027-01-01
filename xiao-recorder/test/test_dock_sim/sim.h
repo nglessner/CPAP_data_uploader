@@ -93,6 +93,7 @@ struct Wifi {
 extern Wifi wifi;
 extern bool pushing;
 extern bool uploadFails;                  // the last routine upload did
+extern bool noServer;                     // none is configured
 
 // ---- the Sleep server, for fault reports
 struct Cloud {

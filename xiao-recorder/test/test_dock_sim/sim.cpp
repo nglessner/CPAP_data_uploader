@@ -201,7 +201,7 @@ std::vector<std::string> requests;
 Card card;
 Wifi wifi;
 Cloud cloud;
-bool uploadFails = false;
+bool uploadFails = false, noServer = false;
 uint32_t unread = 0;
 std::map<std::string, std::string> nvs;
 
@@ -681,9 +681,11 @@ int simTimeOfDay(timeval* tv) {
 }
 namespace push {
 // The real one also sends the card's files, which needs a real file system.
-void begin() {
+bool begin() {
+    if (sim::noServer) return false;
     sim::pushing = true;
     sim::spawn("push", [] { for (;;) { delay(1000); dock::report::send(); } }, 1);
+    return true;
 }
 Status status() { return {"", 0, 0, 0, sim::uploadFails}; }
 }

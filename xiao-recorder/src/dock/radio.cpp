@@ -43,6 +43,7 @@ bool live() {
 }
 
 #ifdef DOCK_DUMMY_BUS
+bool sender = false;
 constexpr char setupName[] = HOSTNAME "-setup";
 constexpr bool setupEnabled = sizeof(SETUP_PASSWORD) >= 9 && sizeof(SETUP_PASSWORD) <= 64 &&
                               sizeof(setupName) <= 33;
@@ -236,9 +237,11 @@ bool startTask() {
         (setupEnabled && !esp_netif_create_default_wifi_ap())) return false;
     if (xTaskCreatePinnedToCore(task, "dock-wifi", 6144, nullptr, 6, &worker, 1) != pdPASS)
         return false;
-    push::begin();
+    sender = push::begin();
     return true;
 }
+
+bool sends() { return sender; }
 
 #endif
 

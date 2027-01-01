@@ -10,6 +10,7 @@ namespace radio {
 void permit(bool join, bool upload, bool report);
 void revoke();
 bool startTask();
+bool sends();       // there is a server to send to, and a task that does
 bool canUpload();
 bool canReport();
 void toggleSetup();

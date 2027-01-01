@@ -866,6 +866,46 @@ CASE(test_a_report_first_tries_the_network_that_worked) {
     CHECK(wifi.joins.size() == joined + 1);
 }
 
+CASE(test_every_saved_network_gets_its_turn_for_a_report) {
+    dock::Networks list{};
+    for (const char* name : {"home", "office", "hotel"}) {
+        dock::Network n{};
+        strcpy(n.ssid, name);
+        strcpy(n.password, "invented-pass");
+        CHECK(list.save(n));
+    }
+    nvs["network"].assign((const char*)&list, sizeof list);
+    wifi.around["home"] = "invented-pass";
+    reset = ESP_RST_PANIC;
+    boot();
+    CHECK(until([] { return !reports().empty(); }, 1300));
+}
+
+CASE(test_a_report_does_not_wait_for_an_earlier_join) {
+    home();
+    started();
+    CHECK(until([] { return wifi.up; }, 70));
+    run(300);
+    airsense.cooling = 0;
+    airsense.go("Ramp");
+    run(1);
+    airsense.go("Standby");
+    CHECK(until([] { return wifi.up; }, 70));
+    busError(96);
+    CHECK(until([] { return !reports().empty(); }, 10));
+}
+
+CASE(test_no_wifi_for_a_report_without_a_server) {
+    home();
+    noServer = true;
+    started();
+    recording(400);
+    busError(96);
+    CHECK(wifiSeconds(1900) == 0 && standby());
+    skip(12);
+    CHECK(litAt > now() - 3);  // it could not be sent
+}
+
 CASE(test_a_hold_also_ends_a_card_report) {
     home();
     cloud.up = false;
@@ -966,6 +1006,9 @@ int main(int, char**) {
     RUN_TEST(test_a_can_error_ends_a_report_but_not_the_night);
     RUN_TEST(test_a_report_does_not_mix_with_uploads_or_setup);
     RUN_TEST(test_a_report_first_tries_the_network_that_worked);
+    RUN_TEST(test_every_saved_network_gets_its_turn_for_a_report);
+    RUN_TEST(test_a_report_does_not_wait_for_an_earlier_join);
+    RUN_TEST(test_no_wifi_for_a_report_without_a_server);
     RUN_TEST(test_a_hold_also_ends_a_card_report);
     RUN_TEST(test_a_dock_powered_on_a_desk_reports_nothing);
     RUN_TEST(test_the_light_counts_out_what_is_wrong);

@@ -15,7 +15,7 @@ struct Status {
     bool failed;             // the last round could not send
 };
 
-void begin();
+bool begin();    // false when it can't send
 Status status();
 
 }  // namespace push
