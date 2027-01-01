@@ -288,7 +288,7 @@ CASE(test_the_light_only_answers_the_button) {
     run(0.2);
     button = false;
     run(5);
-    CHECK(litAt > now() - 0.2);     // fast flashes
+    CHECK(litAt > now() - 2);       // slow blinks
     run(60);
     CHECK(litAt < now() - 50);
 }
@@ -552,6 +552,356 @@ CASE(test_files_change_every_hour) {
     CHECK(card.files.size() == 2 && last("lockout").isNull());
 }
 
+// ---- fault reports
+
+static JsonDocument reported(size_t n = 0) {
+    JsonDocument d;
+    CHECK(reports().size() > n && !deserializeJson(d, reports()[n]));
+    return d;
+}
+// Runs to the end and adds up the time with the radio on.
+static double wifiSeconds(double s) {
+    int on = 0;
+    for (int i = 0; i < s * 10; ++i) { run(0.1); on += wifi.inited; }
+    return on / 10.0;
+}
+// Counts the blinks between two long pauses.
+static int blinks() {
+    CHECK(until([] { return litAt < now() - 1; }, 5));
+    CHECK(until([] { return litAt > now() - 0.002; }, 5));
+    int count = 1;
+    for (double last = now();; run(0.002)) {
+        if (litAt > now() - 0.003) {
+            if (now() - last > 0.1) ++count;
+            last = now();
+        } else if (now() - last > 1) return count;
+    }
+}
+static void home() { wifi.around["built-in"] = "built-in-pass"; }
+
+CASE(test_a_fault_in_therapy_is_reported_at_once) {
+    home();
+    started();
+    recording(400);
+    busError(96);
+    CHECK(until([] { return standby(); }, 1));
+    double from = now();
+    size_t frames = sent.size();
+    bool asleep = true;
+    CHECK(until([&] { asleep = asleep && standby(); return !reports().empty(); }, 120));
+    CHECK(now() - from < 75 && asleep && wifi.power == 28);
+    run(0.2);
+    CHECK(!wifi.inited);  // off again as soon as it is sent
+    JsonDocument d = reported();
+    CHECK(d["why"] == "lockout" && d["type"] == "bus" && d["gate"] == "bus-errors" && d["machineMs"].as<uint64_t>());
+    for (auto& s : reports()) CHECK(s.find(airsense.serial) == string::npos);
+    CHECK(wifiSeconds(3600) == 0);
+    skip(12);
+    CHECK(reports().size() == 1 && sent.size() == frames && standby() && !wifi.inited);
+    CHECK(litAt < 0);
+    tap();
+    CHECK(blinks() == 2);
+}
+
+CASE(test_a_report_waits_out_the_start_of_therapy) {
+    home();
+    started();
+    run(400);
+    airsense.go("Therapy");
+    run(5);
+    airsense.deaf = true;
+    CHECK(until([] { return standby(); }, 20));
+    CHECK(wifiSeconds(270) == 0);
+    CHECK(until([] { return !reports().empty(); }, 60));
+    CHECK(reported()["gate"] == "send-failed");
+}
+
+CASE(test_a_report_gives_up_after_three_short_tries) {
+    started();  // no network to join
+    recording(400);
+    busError(96);
+    run(1);
+    double from = now();
+    CHECK(until([] { return wifi.started; }, 100));
+    double first = now();
+    CHECK(until([] { return !wifi.inited; }, 31));
+    CHECK(until([] { return wifi.started; }, 1000) && now() - first > 899 && now() - first < 902);
+    double on = wifiSeconds(3600);
+    CHECK(on > 39 && on < 62);  // two more tries, of one or two joins
+    // By itself only 12 hours later, and not through the next night.
+    skip(11.95 - (now() - from) / 3600);
+    CHECK(litAt < 0);
+    CHECK(until([] { return litAt > 0; }, 600));
+    CHECK(blinks() == 2);
+    skip(20.05 - (now() - from) / 3600);
+    double dark = now();
+    run(60);
+    skip(15);
+    CHECK(litAt < dark - 1);
+    CHECK(until([] { return litAt > now() - 1; }, 3600));
+    CHECK(wifiSeconds(600) == 0);
+}
+
+CASE(test_a_report_is_sent_when_the_network_comes_back) {
+    started();
+    recording(400);
+    busError(96);
+    run(300);
+    CHECK(!wifi.inited && reports().empty());
+    home();
+    CHECK(until([] { return !reports().empty(); }, 900));
+    skip(13);
+    CHECK(litAt < 0 && reports().size() == 1);
+}
+
+CASE(test_a_report_needs_a_steady_supply) {
+    home();
+    started();
+    recording(400);
+    busError(96);
+    supplyMv = 222;
+    CHECK(wifiSeconds(1800) == 0);
+    supplyMv = 239;
+    CHECK(wifiSeconds(58) == 0);
+    cloud.takes = 8;
+    CHECK(until([] { return wifi.up; }, 20));
+    supplyMv = 222;
+    CHECK(until([] { return !wifi.started; }, 0.2));
+    supplyMv = 239;
+    CHECK(wifiSeconds(800) == 0 && reports().empty());
+    cloud.takes = 0.3;
+    CHECK(until([] { return !reports().empty(); }, 120));
+}
+
+CASE(test_a_missing_card_is_reported_and_recording_goes_on) {
+    home();
+    started();
+    airsense.go("Therapy");
+    run(100);
+    card.present = false;
+    CHECK(wifiSeconds(195) == 0);
+    CHECK(until([] { return wifi.up; }, 20));
+    CHECK(!dock::radio::canUpload());
+    CHECK(until([] { return !reports().empty(); }, 20));
+    JsonDocument d = reported();
+    CHECK(d["why"] == "fault" && d["type"] == "card" && d["cardOk"] == false && d["gate"] == "none");
+    CHECK(wifiSeconds(3600) < 1 && reports().size() == 1 && !standby());
+    card.present = true;
+    run(30);
+    airsense.go("Standby");
+    run(5);
+    CHECK(bodies("CDS1").size() >= 3900);
+    CHECK(last("session")["gaps"] == 0 && last("lockout").isNull());
+}
+
+CASE(test_short_card_trouble_is_not_reported) {
+    home();
+    started();
+    airsense.go("Therapy");
+    run(400);
+    card.present = false;
+    run(40);
+    card.present = true;
+    CHECK(wifiSeconds(1200) == 0 && reports().empty());
+}
+
+CASE(test_a_low_supply_is_reported_once_it_is_steady) {
+    home();
+    started();
+    recording(400);
+    supplyMv = 222;
+    CHECK(wifiSeconds(600) == 0);
+    supplyMv = 239;
+    CHECK(until([] { return !reports().empty(); }, 75));
+    CHECK(reported()["type"] == "supply" && reported()["mv"].as<int>() < 225 && !standby());
+}
+
+CASE(test_a_start_of_therapy_ends_a_report) {
+    home();
+    cloud.up = false;
+    card.present = false;
+    started();
+    run(290);
+    CHECK(until([] { return dock::radio::canReport(); }, 30));
+    airsense.go("Therapy");
+    CHECK(until([] { return !wifi.started; }, 0.05));
+    CHECK(wifiSeconds(295) == 0);
+}
+
+CASE(test_piled_up_messages_end_a_report) {
+    home();
+    cloud.up = false;
+    card.present = false;
+    airsense.on = true;
+    started();
+    airsense.go("Therapy");
+    CHECK(until([] { return dock::radio::canReport(); }, 400));
+    unread = 100;
+    CHECK(until([] { return !wifi.started; }, 0.1));
+    unread = 0;
+    CHECK(wifiSeconds(800) == 0 && !standby());
+}
+
+CASE(test_a_lockout_goes_before_a_card_report) {
+    home();
+    cloud.up = false;
+    card.present = false;
+    started();
+    airsense.go("Therapy");
+    CHECK(until([] { return dock::radio::canReport(); }, 400));
+    run(2);
+    busError(96);
+    CHECK(until([] { return standby() && !wifi.started; }, 0.1));
+    cloud.up = true;
+    run(2000);
+    CHECK(reports().size() == 1 && reported()["type"] == "bus");
+}
+
+CASE(test_a_lost_answer_does_not_store_a_report_twice) {
+    home();
+    cloud.loseAnswer = true;
+    started();
+    recording(400);
+    busError(96);
+    run(1200);
+    CHECK(reports().size() == 1 && cloud.files.size() == 1 && litAt < 0);
+    skip(12);
+    CHECK(litAt < 0);  // the dock knows that it arrived
+}
+
+CASE(test_a_refused_report_lights_up_later) {
+    home();
+    cloud.refuses = 401;
+    started();
+    recording(400);
+    busError(96);
+    run(3600);
+    CHECK(reports().empty() && cloud.requests < 30);
+    skip(11.5);
+    CHECK(litAt > now() - 3);
+}
+
+CASE(test_a_restart_by_itself_is_reported_up_to_three_times) {
+    home();
+    reset = ESP_RST_PANIC;
+    boot();
+    CHECK(wifiSeconds(299) == 0 && standby());
+    CHECK(until([] { return !reports().empty(); }, 20));
+    CHECK(reported()["gate"] == "reset" && reported()["type"] == "dock" && keptTries() == 1);
+}
+CASE(test_a_dock_that_keeps_restarting_gives_up) {
+    home();
+    keptTries() = 3;
+    reset = ESP_RST_PANIC;
+    boot();
+    CHECK(wifiSeconds(1800) == 0);
+}
+CASE(test_a_brownout_keeps_the_radio_off) {
+    home();
+    reset = ESP_RST_BROWNOUT;
+    boot();
+    CHECK(wifiSeconds(1800) == 0);
+    tap();
+    CHECK(blinks() == 2);
+}
+
+CASE(test_a_dock_stopped_by_hand_or_alone_reports_nothing) {
+    home();
+    started();
+    button = true;
+    run(2.5);
+    button = false;
+    run(10);
+    double dark = now();
+    CHECK(standby() && wifiSeconds(1800) == 0);
+    skip(12);
+    CHECK(litAt < dark && !wifi.inited);
+}
+CASE(test_a_can_error_ends_a_report_but_not_the_night) {
+    home();
+    cloud.up = false;
+    card.present = false;
+    started();
+    airsense.go("Therapy");
+    CHECK(until([] { return dock::radio::canReport(); }, 400));
+    busError();
+    CHECK(until([] { return !wifi.started; }, 0.1));
+    CHECK(wifiSeconds(800) == 0 && !standby());
+}
+
+CASE(test_a_report_does_not_mix_with_uploads_or_setup) {
+    home();
+    cloud.up = false;
+    started();
+    CHECK(until([] { return dock::radio::canUpload(); }, 1000));
+    CHECK(!dock::radio::canReport());
+    card.present = false;
+    CHECK(until([] { return dock::radio::canReport(); }, 70));
+    CHECK(!dock::radio::canUpload());
+    tap();
+    CHECK(wifi.mode == WIFI_MODE_AP && !dock::radio::canReport());
+    airsense.go("Ramp");  // not standby, so no setup
+    CHECK(until([] { return wifi.mode != WIFI_MODE_AP; }, 0.1));
+    CHECK(until([] { return dock::radio::canReport(); }, 5));
+    tap();
+    CHECK(wifi.mode != WIFI_MODE_AP);
+}
+
+CASE(test_a_report_first_tries_the_network_that_worked) {
+    dock::Networks list{};
+    for (const char* name : {"home", "hotel", "office", "phone"}) {
+        dock::Network n{};
+        strcpy(n.ssid, name);
+        strcpy(n.password, "invented-pass");
+        CHECK(list.save(n));
+    }
+    nvs["network"].assign((const char*)&list, sizeof list);
+    wifi.around["home"] = "invented-pass";
+    started();
+    CHECK(until([] { return wifi.up; }, 200));
+    recording(400);
+    size_t joined = wifi.joins.size();
+    busError(96);
+    CHECK(until([] { return !reports().empty(); }, 10));
+    CHECK(wifi.joins.size() == joined + 1);
+}
+
+CASE(test_a_hold_also_ends_a_card_report) {
+    home();
+    cloud.up = false;
+    card.present = false;
+    started();
+    CHECK(until([] { return dock::radio::canReport(); }, 400));
+    button = true;
+    run(2.5);
+    button = false;
+    CHECK(standby() && !wifi.started);
+    cloud.up = true;
+    CHECK(wifiSeconds(1800) == 0 && reports().empty());
+}
+CASE(test_a_dock_powered_on_a_desk_reports_nothing) {
+    home();
+    boot();
+    CHECK(wifiSeconds(1800) == 0 && standby());
+    skip(12);
+    CHECK(litAt < 0 && !wifi.inited);
+}
+
+CASE(test_the_light_counts_out_what_is_wrong) {
+    started();
+    tap();
+    CHECK(blinks() == 1);
+    run(10);
+    uploadFails = true;
+    tap();
+    CHECK(blinks() == 4);
+    run(10);
+    card.present = false;
+    run(10);
+    tap();
+    CHECK(blinks() == 3);
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_a_night_from_power_up_to_the_card);
@@ -596,5 +946,28 @@ int main(int, char**) {
     RUN_TEST(test_a_card_that_hangs_only_delays);
     RUN_TEST(test_a_power_cut_costs_seconds);
     RUN_TEST(test_files_change_every_hour);
+    RUN_TEST(test_a_fault_in_therapy_is_reported_at_once);
+    RUN_TEST(test_a_report_waits_out_the_start_of_therapy);
+    RUN_TEST(test_a_report_gives_up_after_three_short_tries);
+    RUN_TEST(test_a_report_is_sent_when_the_network_comes_back);
+    RUN_TEST(test_a_report_needs_a_steady_supply);
+    RUN_TEST(test_a_missing_card_is_reported_and_recording_goes_on);
+    RUN_TEST(test_short_card_trouble_is_not_reported);
+    RUN_TEST(test_a_low_supply_is_reported_once_it_is_steady);
+    RUN_TEST(test_a_start_of_therapy_ends_a_report);
+    RUN_TEST(test_piled_up_messages_end_a_report);
+    RUN_TEST(test_a_lockout_goes_before_a_card_report);
+    RUN_TEST(test_a_lost_answer_does_not_store_a_report_twice);
+    RUN_TEST(test_a_refused_report_lights_up_later);
+    RUN_TEST(test_a_restart_by_itself_is_reported_up_to_three_times);
+    RUN_TEST(test_a_dock_that_keeps_restarting_gives_up);
+    RUN_TEST(test_a_brownout_keeps_the_radio_off);
+    RUN_TEST(test_a_dock_stopped_by_hand_or_alone_reports_nothing);
+    RUN_TEST(test_a_can_error_ends_a_report_but_not_the_night);
+    RUN_TEST(test_a_report_does_not_mix_with_uploads_or_setup);
+    RUN_TEST(test_a_report_first_tries_the_network_that_worked);
+    RUN_TEST(test_a_hold_also_ends_a_card_report);
+    RUN_TEST(test_a_dock_powered_on_a_desk_reports_nothing);
+    RUN_TEST(test_the_light_counts_out_what_is_wrong);
     return UNITY_END();
 }

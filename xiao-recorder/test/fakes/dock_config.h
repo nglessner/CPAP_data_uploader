@@ -7,5 +7,5 @@
 #define SETUP_PASSWORD "setup-pass"
 #define HOSTNAME "sim-dock"
 #define SUPPLY_FLOOR_MV 210
-#define SLEEP_URL ""
-#define SLEEP_TOKEN ""
+#define SLEEP_URL "https://sleep.example"
+#define SLEEP_TOKEN "sim-token"

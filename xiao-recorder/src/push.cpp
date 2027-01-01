@@ -17,6 +17,7 @@
 #include "store.h"
 #ifdef AS11_DOCK
 #include "dock/radio.h"
+#include "dock/report.h"
 #include "dock_config.h"
 #else
 #include "link.h"
@@ -54,6 +55,7 @@ constexpr size_t CHUNK = 32768;
 
 volatile uint32_t sent = 0, okAt = 0;
 volatile int http = 0;
+volatile bool failing = false;
 const char* volatile note = "not tried yet";
 constexpr const char* NO_SERVER = "server not found on this network";
 constexpr const char* IN_USE = "the machine could not be let go";
@@ -213,10 +215,12 @@ const char* round() {
 void task(void*) {
     uint32_t triedAt = 0, wait = 0;
     for (;;) {
-        delay(5000);
 #ifdef AS11_DOCK
+        delay(1000);    // a fault report has only 30 s
+        dock::report::send();
         bool ready = clear();
 #else
+        delay(5000);
         bool ready = clear() && machine::status().quiet;
 #endif
         if (ready && millis() - triedAt >= wait) {
@@ -226,6 +230,7 @@ void task(void*) {
             Serial.printf("[push] %s (HTTP %d)\n", note, http);
             triedAt = millis();
             bool failed = problem && problem != MORE && problem != NO_SERVER && problem != IN_USE;
+            failing = failed || problem == NO_SERVER;
             wait = failed ? FAILED_MS : EVERY_MS;
         }
     }
@@ -247,6 +252,6 @@ void begin() {
     if (chunk) xTaskCreatePinnedToCore(task, "push", 12288, nullptr, 1, nullptr, 1);
 }
 
-Status status() { return {note, http, sent, okAt}; }
+Status status() { return {note, http, sent, okAt, failing}; }
 
 }  // namespace push

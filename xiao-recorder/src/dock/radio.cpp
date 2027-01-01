@@ -33,7 +33,7 @@ namespace radio {
 namespace {
 
 std::atomic<uint32_t> refreshed{0};
-std::atomic<bool> allowed{false}, pushing{false}, connected{false};
+std::atomic<bool> allowed{false}, pushing{false}, reporting{false}, connected{false};
 TaskHandle_t worker = nullptr;
 
 bool live() {
@@ -135,7 +135,9 @@ void task(void*) {
                     order = {};
                 }
             }
-        } else if (!active && live()) {
+        } else if (!active && !live()) {
+            order.rest();
+        } else if (!active) {
             if (wanted) {
                 active = true;
                 session = wanted;
@@ -152,7 +154,10 @@ void task(void*) {
             esp_netif_ip_info_t info{};
             bool up = esp_netif_is_netif_up(station) &&
                       esp_netif_get_ip_info(station, &info) == ESP_OK && info.ip.addr;
-            if (up && !connected.load()) ntp::begin();
+            if (up && !connected.load()) {
+                order.joined();
+                ntp::begin();
+            }
             connected.store(up);
         }
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10));
@@ -167,13 +172,18 @@ void revoke() {
     requested.store(0);
 #endif
     pushing.store(false);
+    reporting.store(false);
     if (allowed.exchange(false) && worker) xTaskNotifyGive(worker);
 }
 
-void permit(bool join, bool upload) {
-    if (!join) return revoke();
+void permit(bool join, bool upload, bool report) {
+    if (!join && !report) return revoke();
+#ifdef DOCK_DUMMY_BUS
+    if (!join) requested.store(0);  // setup is for standby only
+#endif
     refreshed.store(millis());
-    pushing.store(upload);
+    pushing.store(join && upload && !report);
+    reporting.store(report);
     allowed.store(true);
 }
 
@@ -182,6 +192,13 @@ bool canUpload() {
     if (setupOnly.load() || requested.load()) return false;
 #endif
     return live() && pushing.load() && connected.load() && ntp::synced();
+}
+
+bool canReport() {
+#ifdef DOCK_DUMMY_BUS
+    if (setupOnly.load() || requested.load()) return false;
+#endif
+    return live() && reporting.load() && connected.load() && ntp::synced();
 }
 
 #ifdef DOCK_DUMMY_BUS
@@ -193,7 +210,7 @@ void travelSetup(bool open, bool cancel) {
     if (!worker || !setupEnabled) return;
     setupOnly.store(true);
     if (cancel || (!open && !requested.load())) return revoke();
-    permit(true, false);
+    permit(true, false, false);
     if (open && !requested.load()) {
         requested.store(setupTap(0, true, millis()));
         xTaskNotifyGive(worker);

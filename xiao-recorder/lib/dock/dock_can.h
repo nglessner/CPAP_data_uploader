@@ -37,6 +37,7 @@ class Drain {
     void lost();  // queue/FIFO loss invalidates any incomplete datagram
     const Message* front() const;
     void pop();
+    uint32_t waiting() const { return head_.load() - tail_.load(); }
     bool overflow() const { return loss_.load(); }
     bool sawBoot() const { return boot_.load(); }
 

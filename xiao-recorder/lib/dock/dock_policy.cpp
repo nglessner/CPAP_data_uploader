@@ -1,5 +1,7 @@
 #include "dock_policy.h"
 
+#include <string.h>
+
 namespace dock {
 namespace {
 
@@ -57,6 +59,65 @@ void RadioPolicy::voltage(bool ok, uint32_t now) {
 
 bool RadioPolicy::fresh(uint32_t now) const {
     return qualified_ && now - voltageAt_ <= 100 && now - stateAt_ <= 3000 && now - powerAt_ <= 1500;
+}
+
+const char* faultType(const char* gate) {
+    for (auto bus : {"bus-off", "bus-errors", "stuck-dominant", "send-failed"})
+        if (!strcmp(gate, bus)) return "bus";
+    return strcmp(gate, "supply") ? "dock" : "supply";
+}
+
+bool FaultReport::lasting(Kind kind, bool present, uint32_t now) {
+    Item& i = items_[kind];
+    if (!present || !i.present) i.since = now;
+    i.present = present;
+    if (i.told && now - i.toldAt >= REPEAT_MS) i.told = i.due = false;
+    if (!present || i.told || now - i.since < LASTING_MS) return false;
+    i.told = i.due = true;
+    i.tries = 0;
+    i.toldAt = now;
+    return true;
+}
+
+void FaultReport::stopped() {
+    end();
+    items_[Card].due = items_[Supply].due = false;
+    items_[Stop].due = true;
+}
+
+void FaultReport::begin(Kind kind, uint32_t now) {
+    current_ = kind;
+    trying_ = resting_ = true;
+    triedAt_ = now;
+    ++items_[kind].tries;
+    ++kept_;
+}
+
+void FaultReport::end() {
+    if (trying_ && current_ != Stop) --kept_;
+    trying_ = false;
+}
+
+bool FaultReport::update(bool supplyOk, bool undisturbed, uint32_t now) {
+    if (!supplyOk || !steady_) steadyAt_ = now;
+    steady_ = supplyOk;
+    if (now - quietAt_ >= QUIET_MS) quiet_ = false;
+    if (now - triedAt_ >= AGAIN_MS) resting_ = false;
+    bool may = supplyOk && undisturbed && !quiet_;
+    if (trying_ && (!may || now - triedAt_ >= TRY_MS)) end();
+    if (trying_ || !may || resting_ || now - steadyAt_ < STEADY_MS) return trying_;
+    for (Kind kind : {Stop, Card, Supply})
+        if (items_[kind].due && left(kind)) {
+            begin(kind, now);
+            break;
+        }
+    return trying_;
+}
+
+bool FaultReport::gaveUp() const {
+    for (Kind kind : {Stop, Card, Supply})
+        if (items_[kind].due && !left(kind) && !(trying_ && current_ == kind)) return true;
+    return false;
 }
 
 }  // namespace dock

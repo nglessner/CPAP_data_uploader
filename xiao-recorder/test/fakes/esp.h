@@ -48,7 +48,8 @@ BaseType_t xSemaphoreTake(SemaphoreHandle_t, TickType_t);
 BaseType_t xSemaphoreGive(SemaphoreHandle_t);
 
 // ---- system
-enum esp_reset_reason_t { ESP_RST_UNKNOWN, ESP_RST_POWERON, ESP_RST_EXT, ESP_RST_SW, ESP_RST_PANIC, ESP_RST_TASK_WDT = 6 };
+enum esp_reset_reason_t { ESP_RST_UNKNOWN, ESP_RST_POWERON, ESP_RST_EXT, ESP_RST_SW, ESP_RST_PANIC, ESP_RST_TASK_WDT = 6, ESP_RST_BROWNOUT = 9 };
+#define RTC_NOINIT_ATTR
 esp_reset_reason_t esp_reset_reason();
 esp_err_t esp_register_shutdown_handler(void (*)());
 esp_err_t esp_task_wdt_init(uint32_t seconds, bool panic);
@@ -215,3 +216,23 @@ esp_err_t httpd_resp_set_type(httpd_req_t*, const char*);
 esp_err_t httpd_resp_set_status(httpd_req_t*, const char*);
 esp_err_t httpd_resp_sendstr(httpd_req_t*, const char*);
 esp_err_t httpd_resp_send_err(httpd_req_t*, httpd_err_code_t, const char*);
+
+typedef struct SimClient* esp_http_client_handle_t;
+enum esp_http_client_event_id_t { HTTP_EVENT_ERROR, HTTP_EVENT_ON_DATA = 5 };
+enum esp_http_client_method_t { HTTP_METHOD_GET, HTTP_METHOD_POST };
+struct esp_http_client_event_t { esp_http_client_event_id_t event_id; void* data; int data_len; };
+struct esp_http_client_config_t {
+    const char* url;
+    esp_http_client_method_t method;
+    int timeout_ms;
+    bool disable_auto_redirect;
+    esp_err_t (*event_handler)(esp_http_client_event_t*);
+    esp_err_t (*crt_bundle_attach)(void*);
+};
+esp_http_client_handle_t esp_http_client_init(const esp_http_client_config_t*);
+esp_err_t esp_http_client_set_header(esp_http_client_handle_t, const char* name, const char* value);
+esp_err_t esp_http_client_set_url(esp_http_client_handle_t, const char*);
+esp_err_t esp_http_client_set_post_field(esp_http_client_handle_t, const char* data, int size);
+esp_err_t esp_http_client_perform(esp_http_client_handle_t);
+int esp_http_client_get_status_code(esp_http_client_handle_t);
+esp_err_t esp_http_client_cleanup(esp_http_client_handle_t);

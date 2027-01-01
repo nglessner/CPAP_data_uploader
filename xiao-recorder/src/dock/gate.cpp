@@ -18,6 +18,7 @@ constexpr gpio_num_t SEND = GPIO_NUM_3, RX = GPIO_NUM_5, TX = GPIO_NUM_6;
 portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 std::atomic<bool> tripped{false}, enabled{false};
 std::atomic<const char*> why{nullptr};
+std::atomic<uint32_t> held{0};
 
 #if defined(DOCK_LISTEN_ONLY) || defined(DOCK_DUMMY_BUS)
 #ifdef DOCK_DUMMY_BUS
@@ -90,6 +91,10 @@ bool GateDriver::armed() {
     return false;
 #endif
 }
+
+bool GateDriver::asleep() { return tripped.load() && !gpio_get_level(SEND); }
+
+uint32_t GateDriver::backlog() { return held.load(); }
 
 #if defined(DOCK_LISTEN_ONLY) || defined(DOCK_DUMMY_BUS)
 bool GateDriver::install(bool normal) {
@@ -214,6 +219,7 @@ bool GateDriver::poll(Drain& drain, uint32_t& damage) {
 #endif
         if (problem) return fault(problem);
         damage = drain.malformed + drain.crcErrors + s.bus_error_count;
+        held.store(s.msgs_to_rx);
         checked_ = now;
 #ifdef DOCK_DUMMY_BUS
         if (!armed()) {
