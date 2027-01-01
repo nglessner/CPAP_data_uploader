@@ -185,7 +185,7 @@ SimSd SD;
 namespace sim {
 uint32_t supplyMv = 239;
 double litAt = -1, loopHang = 0;
-bool button = false, heldDominant = false, pushing = false;
+bool button = false, heldDominant = false, spoilLosses = false, pushing = false;
 esp_reset_reason_t reset = ESP_RST_POWERON;
 twai_status_info_t can{};
 std::vector<Frame> sent;
@@ -363,6 +363,7 @@ void service() {
         ++arbitrationsLost;
         at(15e-6, [] { can.msgs_to_tx = 0; ++can.tx_failed_count; raise(TWAI_ALERT_TX_FAILED); });
         at(20e-6, [] { ++can.arb_lost_count; });
+        if (spoilLosses) at(125e-6, [] { busError(); });
     }
     if (outgoing.empty() || !airsense.on) { sending = false; return; }
     sending = true;

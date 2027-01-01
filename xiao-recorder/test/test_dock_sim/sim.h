@@ -38,6 +38,7 @@ extern twai_status_info_t can;
 extern std::vector<Frame> sent;           // by the dock
 extern uint32_t acknowledged;             // frames of others, by the dock
 extern uint32_t arbitrationsLost;         // by the dock
+extern bool spoilLosses;                  // a bus error follows each lost arbitration
 extern bool heldDominant;
 void busError(int count = 1);
 void raise(uint32_t alerts);

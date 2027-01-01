@@ -192,6 +192,17 @@ CASE(test_a_busy_bus_does_not_stop_a_night) {
 }
 CASE(test_a_bus_that_never_gets_free_latches) { trouble([] { airsense.burst(5000); }, "send-failed"); }
 
+// Then it may be the dock that spoils the other frame: stop at the first.
+CASE(test_a_loss_with_a_bus_error_latches) {
+    started();
+    recording();
+    spoilLosses = true;
+    uint32_t before = arbitrationsLost;
+    CHECK(until([=] { airsense.burst(8); return arbitrationsLost != before; }, 60));
+    lockedOut("send-failed");
+    CHECK(arbitrationsLost == before + 1);
+}
+
 CASE(test_nothing_heard_before_the_start_is_a_fault) {
     airsense.on = true;
     boot();
@@ -264,7 +275,7 @@ CASE(test_an_airsense_without_a_serial_still_gets_uploads) {
     airsense.answer = [](const string& b) -> string { return b.find("SerialNumber") == string::npos ? "-" : ""; };
     airsense.powerUp(8);
     boot();
-    CHECK(until([] { return pushing; }, 1200));
+    CHECK(until([] { return dock::radio::canUpload(); }, 1200));
 }
 
 CASE(test_the_light_only_answers_the_button) {
@@ -553,6 +564,7 @@ int main(int, char**) {
     RUN_TEST(test_a_lost_acknowledgement_stops_for_good_and_says_so);
     RUN_TEST(test_a_busy_bus_does_not_stop_a_night);
     RUN_TEST(test_a_bus_that_never_gets_free_latches);
+    RUN_TEST(test_a_loss_with_a_bus_error_latches);
     RUN_TEST(test_nothing_heard_before_the_start_is_a_fault);
     RUN_TEST(test_bus_off_latches);
     RUN_TEST(test_a_full_receive_queue_latches);

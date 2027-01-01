@@ -207,6 +207,7 @@ void loop() {
         }
         now = millis();
         recorder.tick(now);
+        now = millis();  // a request can wait for a busy bus
         if (recorder.fault() != Fault::None || rxFault.load()) trip("send-failed");
         if (ready && (now - sampled >= 20 || pressed == Press::Setup)) {
             sampled = now;

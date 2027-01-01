@@ -253,25 +253,29 @@ namespace {
 // Lower IDs go first on CAN. A frame that loses never got onto the bus, and
 // the chip does not repeat a single-shot frame, so offer it again. The longest
 // burst seen from the AirSense takes about 12 ms. Any other failure is final.
-bool sendFrame(const twai_message_t& tx) {
-    uint32_t from = millis();
+constexpr int MAX_LOSSES = 30;  // in one request, 1 to 2 ms each
+
+bool sendFrame(const twai_message_t& tx, int& losses) {
     do {
         twai_status_info_t before, after;
         uint32_t alerts = 0;
-        // Clear a bus error heard since the last frame: it isn't about this one.
+        // Clear an alert raised since the last frame: it isn't about this one.
         twai_read_alerts(&alerts, 0);
         if ((alerts & FAULTS) || twai_get_status_info(&before) != ESP_OK ||
             twai_transmit(&tx, 0) != ESP_OK) return false;
         uint32_t offered = millis();
         do {
+            // Look once more even when this task was held up for longer.
             uint32_t waited = millis() - offered;
-            if (waited >= 20 || twai_read_alerts(&alerts, pdMS_TO_TICKS(20 - waited)) != ESP_OK ||
+            if (twai_read_alerts(&alerts, pdMS_TO_TICKS(waited < 20 ? 20 - waited : 0)) != ESP_OK ||
                 (alerts & FAULTS & ~TWAI_ALERT_TX_FAILED)) return false;
         } while (!(alerts & (TWAI_ALERT_TX_SUCCESS | TWAI_ALERT_TX_FAILED)));
         if (!(alerts & TWAI_ALERT_TX_FAILED)) return true;
-        delay(1);  // the two counters need not change together
-        if (twai_get_status_info(&after) != ESP_OK || after.arb_lost_count == before.arb_lost_count) return false;
-    } while (GateDriver::armed() && millis() - from < 50);
+        // At least 1 ms, so the frame that won is over and its errors counted.
+        delay(2);
+        if (trouble(after) || after.arb_lost_count != before.arb_lost_count + 1 ||
+            after.bus_error_count != before.bus_error_count) return false;
+    } while (GateDriver::armed() && ++losses < MAX_LOSSES);
     return false;
 }
 }  // namespace
@@ -280,6 +284,8 @@ bool sendFrame(const twai_message_t& tx) {
 bool GateDriver::request(Read op, uint32_t id) {
 #ifdef DOCK_DUMMY_BUS
     if (!armed()) return false;
+    static int losses;  // one sender, one request at a time
+    losses = 0;
     return sendRead(op, id, [](const Frame& f) {
         if (!armed() || f.id != REQUEST_ID || f.extended || f.remote || !f.dlc || f.dlc > 8)
             return false;
@@ -288,7 +294,7 @@ bool GateDriver::request(Read op, uint32_t id) {
         tx.flags = TWAI_MSG_FLAG_SS;
         tx.data_length_code = f.dlc;
         memcpy(tx.data, f.data, f.dlc);
-        if (!sendFrame(tx) || !armed()) {
+        if (!sendFrame(tx, losses) || !armed()) {
             trip("send-failed");
             return false;
         }
